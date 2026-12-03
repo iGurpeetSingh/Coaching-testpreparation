@@ -196,14 +196,6 @@ function App() {
   const [doubtText, setDoubtText] = useState("");
 
   const currentPage = pageMeta[activeView] || pageMeta.overview;
-  const currentModule = activeView.startsWith("admitcrm.")
-    ? modules.admitcrm
-    : activeView.startsWith("tutordesk.")
-      ? modules.tutordesk
-      : activeView.startsWith("doubtdesk.")
-        ? modules.doubtdesk
-        : null;
-
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return allNavItems.slice(0, 7);
@@ -331,7 +323,7 @@ function App() {
             <p>{module.description}</p>
             <div className="module-hero-actions">
               <button className="button button-primary" onClick={() => navigate(module.pages[0][0])}>Explore {module.name}<Icon name="arrow" size={15} /></button>
-              <span><Icon name="lock" size={13} /> Role-scoped workspace</span>
+              <span><Icon name="lock" size={13} /> Permission-aware by design</span>
             </div>
           </div>
           <div className={"module-hero-symbol " + module.tone}><Icon name={module.icon} size={78} strokeWidth={1.1} /></div>
@@ -518,11 +510,11 @@ function App() {
             <div className={"global-search " + (searchOpen ? "search-focused" : "")}>
               <Icon name="search" size={17} />
               <input value={search} onChange={(event) => { setSearch(event.target.value); setSearchOpen(true); }} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter" && filteredItems[0]) navigate(filteredItems[0].id); if (event.key === "Escape") setSearchOpen(false); }} placeholder="Search workspaces..." aria-label="Search workspaces" />
-              <kbd>⌘ K</kbd>
+              
               {searchOpen && <><button className="search-dismiss" aria-label="Close search" onClick={() => setSearchOpen(false)} /><div className="search-results">{filteredItems.length ? filteredItems.map((item) => <button key={item.id} onClick={() => navigate(item.id)}><Icon name={item.icon} size={16} /><span>{item.label}</span><small>{item.id.split(".")[0] === "shared" ? "Shared" : modules[item.id.split(".")[0]]?.name}</small></button>) : <p>No matching workspace sections.</p>}</div></>}
             </div>
             <span className="topbar-divider" />
-            <button className={"icon-button notification-button " + (notificationsOpen ? "icon-button-active" : "")} aria-label="Notifications" onClick={() => setNotificationsOpen((value) => !value)}><Icon name="bell" size={18} /><i /></button>
+            <button className={"icon-button notification-button " + (notificationsOpen ? "icon-button-active" : "")} aria-label="Notifications" onClick={() => setNotificationsOpen((value) => !value)}><Icon name="bell" size={18} /></button>
             <div className="account-chip"><div className="account-avatar"><Icon name="user" size={16} /></div><div><b>Account setup</b><small>Not linked</small></div><Icon name="chevron" size={14} /></div>
             {notificationsOpen && <div className="notification-popover"><div className="popover-head"><b>Notifications</b><StatusPill>In-app</StatusPill></div><EmptyState icon="bell" title="No notifications yet" description="Updates will appear here when institute services are connected." /></div>}
           </div>
