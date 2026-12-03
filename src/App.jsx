@@ -149,6 +149,8 @@ function Icon({ name, size = 18, strokeWidth = 1.8 }) {
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
     lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
     info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7h.01" /></>,
+    layers: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" /></>,
+    shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11" /><path d="m9 12 2 2 4-4" /></>,
     user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
     filter: <><path d="M4 6h16M7 12h10M10 18h4" /></>,
     more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>
