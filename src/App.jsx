@@ -376,7 +376,7 @@ function Dashboard({ user, membership }) {
           <section className="panel journey-panel">
             <div className="panel-heading"><div><span className="eyebrow">LEAD JOURNEY</span><h3>Admission pipeline</h3><p>Keep every prospect moving through a clear process.</p></div><StatusPill tone="success">Database connected</StatusPill></div>
             <div className="pipeline-flow">{view.stages.map((stage, i) => <div className="pipeline-stage" key={stage}><span>{String(i + 1).padStart(2, "0")}</span><b>{stage}</b>{i < view.stages.length - 1 && <Icon name="chevron" size={15} />}</div>)}</div>
-            <EmptyState icon={view.emptyIcon} title={view.emptyTitle} description={view.emptyText} actionLabel={view.action} onAction={() => showSetupNotice()} />
+            <EmptyState icon={view.emptyIcon} title={view.emptyTitle} description={view.emptyText} actionLabel={moduleKey === "admitcrm" ? "Open live enquiries" : moduleKey === "tutordesk" ? "Open teaching schedule" : "Student and AI setup required"} onAction={() => moduleKey === "admitcrm" ? navigate("admitcrm.leads") : moduleKey === "tutordesk" ? navigate("tutordesk.schedule") : navigate("shared.institute")} />
           </section>
         )}
 
@@ -384,7 +384,7 @@ function Dashboard({ user, membership }) {
           <section className="panel teaching-panel">
             <div className="panel-heading"><div><span className="eyebrow">DAILY TEACHING</span><h3>Teaching desk</h3><p>A single place for the next lesson and the work around it.</p></div><StatusPill tone="pending">Awaiting data</StatusPill></div>
             <div className="teaching-empty-grid">
-              <div className="teaching-empty-main"><div className="large-soft-icon blue"><Icon name="calendar" size={25} /></div><h3>No lessons scheduled yet</h3><p>Your personal agenda will appear here when a teacher account and schedule are connected.</p><button className="button button-soft" onClick={() => showSetupNotice()}>Schedule a lesson<Icon name="arrow" size={15} /></button></div>
+              <div className="teaching-empty-main"><div className="large-soft-icon blue"><Icon name="calendar" size={25} /></div><h3>No lessons scheduled yet</h3><p>Your personal agenda will appear here when a teacher account and schedule are connected.</p><button className="button button-soft" onClick={() => navigate("tutordesk.schedule")}>Open teaching schedule<Icon name="arrow" size={15} /></button></div>
               <div className="teaching-side-list">{[["notebook", "Homework review", "Assignments and submissions"], ["users", "Student roster", "Assigned learners and guardians"], ["wallet", "Fee follow-ups", "Shared billing records"]].map(([icon, title, text]) => <div className="side-list-item" key={title}><span className="side-list-icon"><Icon name={icon} size={17} /></span><div><b>{title}</b><small>{text}</small></div><Icon name="chevron" size={15} /></div>)}</div>
             </div>
           </section>
@@ -395,9 +395,9 @@ function Dashboard({ user, membership }) {
             <div className="panel-heading"><div><span className="eyebrow">PERSONAL AI TUTOR</span><h3>What would you like to understand?</h3><p>Choose a learning mode and work through the idea at your own pace.</p></div><StatusPill tone="pending">AI not connected</StatusPill></div>
             <div className="ask-composer">
               <textarea value={doubtText} onChange={(event) => setDoubtText(event.target.value)} placeholder="Type a question or describe the concept you are finding difficult..." aria-label="Write a learning question" />
-              <div className="ask-composer-footer"><span><Icon name="info" size={14} /> Your question will not be sent until an AI service is configured.</span><button className="button button-primary" onClick={() => showSetupNotice("The AI tutor is not connected yet. Your question has not been sent or stored.")}>Ask AI tutor<Icon name="arrow" size={15} /></button></div>
+              <div className="ask-composer-footer"><span><Icon name="info" size={14} /> Your question will not be sent until an AI service is configured.</span><button className="button button-primary" type="button" disabled title="Requires a student login and server-side AI provider">AI tutor setup required<Icon name="lock" size={15} /></button></div>
             </div>
-            <div className="learning-modes">{[["sparkles", "Simple explanation"], ["book", "Step-by-step"], ["hand", "Give me a hint"], ["search", "Find my mistake"]].map(([icon, label]) => <button key={label} onClick={() => showSetupNotice("AI learning modes will be enabled after the AI provider is configured.")}><Icon name={icon} size={15} />{label}</button>)}</div>
+            <div className="learning-modes">{[["sparkles", "Simple explanation"], ["book", "Step-by-step"], ["hand", "Give me a hint"], ["search", "Find my mistake"]].map(([icon, label]) => <button key={label} type="button" disabled title="Requires a student login and server-side AI provider"><Icon name={icon} size={15} />{label}</button>)}</div>
           </section>
         )}
       </>
@@ -409,6 +409,7 @@ function Dashboard({ user, membership }) {
     const moduleKey = activeView.split(".")[0];
     const module = modules[moduleKey];
     const isDoubt = moduleKey === "doubtdesk";
+    const isLiveDataView = ["admitcrm.leads","admitcrm.followups","admitcrm.sessions","admitcrm.applications","admitcrm.admissions","admitcrm.reports","tutordesk.students","tutordesk.schedule","tutordesk.lessons","tutordesk.homework","tutordesk.fees","shared.institute","shared.notifications"].includes(activeView);
     const iconName = meta.icon || (activeView.startsWith("shared.") ? "layers" : "grid");
     const emptyTitles = {
       "admitcrm.leads": "No enquiries to display",
@@ -464,7 +465,7 @@ function Dashboard({ user, membership }) {
         <section className={"detail-banner " + (module ? "detail-" + module.tone : "detail-neutral")}>
           <div className="detail-banner-icon"><Icon name={iconName} size={25} /></div>
           <div><span className="eyebrow">{meta.eyebrow}</span><h1>{meta.title}</h1><p>{meta.description}</p></div>
-          <StatusPill tone="pending">{isDoubt ? "Service pending" : "Setup pending"}</StatusPill>
+          <StatusPill tone={isLiveDataView ? "success" : "pending"}>{isLiveDataView ? "Live database" : isDoubt ? "AI service required" : "Setup required"}</StatusPill>
         </section>
         <div className="detail-toolbar">
           <div><h2>{meta.title}</h2><p>{["admitcrm.leads","admitcrm.followups","admitcrm.sessions","admitcrm.applications","admitcrm.admissions","admitcrm.reports","tutordesk.students","tutordesk.fees","shared.institute"].includes(activeView) ? "Live institute records are managed below." : "This section requires additional service or role setup."}</p></div>
@@ -487,7 +488,9 @@ function Dashboard({ user, membership }) {
           <AdmissionsReports instituteId={membership.institute_id} />
         ) : activeView === "tutordesk.students" ? (
           <DataWorkspacePanel type="students" instituteId={membership.institute_id} userId={user.id} />
-        ) : activeView === "tutordesk.schedule" || activeView === "tutordesk.lessons" ? (
+        ) : activeView === "tutordesk.schedule" ? (
+          <DataWorkspacePanel type="schedule" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "tutordesk.lessons" ? (
           <DataWorkspacePanel type="lessons" instituteId={membership.institute_id} userId={user.id} />
         ) : activeView === "tutordesk.homework" ? (
           <DataWorkspacePanel type="homework" instituteId={membership.institute_id} userId={user.id} />
@@ -595,7 +598,7 @@ function Dashboard({ user, membership }) {
         <div className="content-area">
           <div className="content-topline"><div className="breadcrumb-mobile">{currentPage.group} <span>/</span> {currentPage.title}</div><div className="preview-status"><span className="preview-dot" /> WORKSPACE LIVE <span className="preview-divider" /> DATABASE CONNECTED</div></div>
           {activeView === "overview" ? renderOverview() : activeView.endsWith(".overview") ? renderModuleLanding(activeView.split(".")[0]) : renderDetailPage()}
-          <footer className="app-footer"><span>© {new Date().getFullYear()} ALIENS COMPANY</span><span>One platform · Three connected workspaces</span><button onClick={() => showSetupNotice("Supabase is connected. Enquiries and selected institute records save live; Teacher accounts, AI and other workflows still need configuration.")}>Platform status <Icon name="info" size={13} /></button></footer>
+          <footer className="app-footer"><span>© {new Date().getFullYear()} ALIENS COMPANY</span><span>One platform · Three connected workspaces</span><button onClick={() => showSetupNotice("Supabase is connected. Enquiries, follow-ups, admissions, students, courses, batches and fees are database-backed. Teacher-led lessons and AI learning still require service and role setup.")}>Platform status <Icon name="info" size={13} /></button></footer>
         </div>
       </main>
 
