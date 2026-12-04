@@ -52,7 +52,7 @@ export default function LessonsWorkspace({ instituteId, userId }) {
       lessonsResult, coursesResult, subjectsResult, chaptersResult, batchesResult, membershipsResult
     ] = await Promise.all([
       supabase.from('lessons')
-        .select('id,title,description,content_markdown,video_url,duration_minutes,starts_at,status,is_published,published_at,course_id:subjects(course_id),subject_id,chapter_id,batch_id,subject:subjects(name),chapter:chapters(title),batch:batches(name)')
+        .select('id,title,description,content_markdown,video_url,duration_minutes,starts_at,status,is_published,published_at,subject_id,chapter_id,batch_id,subject:subjects(name,course_id),chapter:chapters(title),batch:batches(name)')
         .eq('institute_id', instituteId).order('created_at', { ascending: false }).limit(300),
       supabase.from('courses').select('id,name,code').eq('institute_id', instituteId).eq('status', 'active').order('name'),
       supabase.from('subjects').select('id,name,code,course_id').eq('institute_id', instituteId).order('name'),
@@ -100,7 +100,7 @@ export default function LessonsWorkspace({ instituteId, userId }) {
   function openEdit(record) {
     setEditing(record);
     setForm({
-      course_id: record.course_id || '',
+      course_id: record.subject?.course_id || '',
       subject_id: record.subject_id || '',
       chapter_id: record.chapter_id || '',
       batch_id: record.batch_id || '',
@@ -118,7 +118,6 @@ export default function LessonsWorkspace({ instituteId, userId }) {
   }
 
   function changeCourse(value) {
-    const subject = subjects.find((item) => item.id === value);
     setForm((current) => ({ ...current, course_id: value, subject_id: '', chapter_id: '', batch_id: '' }));
   }
 
