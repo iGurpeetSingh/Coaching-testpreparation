@@ -28,22 +28,22 @@ begin
     raise exception 'Admin self teacher activation did not return a teacher profile';
   end if;
 
-  insert into public.courses(id,v_institute_id,name,code,created_by)
+  insert into public.courses(id,institute_id,name,code,created_by)
   values(v_course_id,v_institute_id,'Learning Test Course','LEARN-TEST','00000000-0000-0000-0000-000000000001');
 
-  insert into public.subjects(id,v_institute_id,v_course_id,name,code)
+  insert into public.subjects(id,institute_id,course_id,name,code)
   values(v_subject_id,v_institute_id,v_course_id,'Science','SCI');
 
-  insert into public.chapters(id,v_institute_id,v_subject_id,title,sequence_no)
+  insert into public.chapters(id,institute_id,subject_id,title,sequence_no)
   values(v_chapter_id,v_institute_id,v_subject_id,'Light - Reflection and Refraction',1);
 
-  insert into public.batches(id,v_institute_id,v_course_id,name,code,status)
+  insert into public.batches(id,institute_id,course_id,name,code,status)
   values(v_batch_id,v_institute_id,v_course_id,'Science Test Batch','SCI-TEST','active');
 
-  insert into public.students(id,v_institute_id,full_name,email,grade_label,status)
+  insert into public.students(id,institute_id,full_name,email,grade_label,status)
   values(v_student_profile_id,v_institute_id,'Test Student','student-a@example.com','Class 10','active');
 
-  insert into public.batch_students(v_institute_id,v_batch_id,student_id,status)
+  insert into public.batch_students(institute_id,batch_id,student_id,status)
   values(v_institute_id,v_batch_id,v_student_profile_id,'active');
 
   v_invite_code := public.create_student_invite(v_student_profile_id, 168);
@@ -62,7 +62,7 @@ begin
   perform set_config('request.jwt.claim.email','admin-a@example.com', true);
 
   insert into public.lessons(
-    id,v_institute_id,v_batch_id,v_subject_id,v_chapter_id,teacher_id,title,content_markdown,is_published,published_at
+    id,institute_id,batch_id,subject_id,chapter_id,teacher_id,title,content_markdown,is_published,published_at
   )
   values(
     v_lesson_id,v_institute_id,v_batch_id,v_subject_id,v_chapter_id,'00000000-0000-0000-0000-000000000001',
@@ -76,15 +76,15 @@ begin
     raise exception 'Student cannot read a published lesson assigned to their active batch';
   end if;
 
-  insert into public.lesson_progress(v_institute_id,v_lesson_id,student_id,status,progress_percent,last_paragraph)
+  insert into public.lesson_progress(institute_id,lesson_id,student_id,status,progress_percent,last_paragraph)
   values(v_institute_id,v_lesson_id,v_student_profile_id,'in_progress',50,1)
-  on conflict(v_lesson_id,student_id) do update
+  on conflict(lesson_id,student_id) do update
     set progress_percent = excluded.progress_percent,
         last_paragraph = excluded.last_paragraph,
         status = excluded.status,
         updated_at = now();
 
-  if not exists(select 1 from public.lesson_progress lp where lp.v_lesson_id = v_lesson_id and lp.student_id = v_student_profile_id and lp.progress_percent = 50) then
+  if not exists(select 1 from public.lesson_progress lp where lp.lesson_id = v_lesson_id and lp.student_id = v_student_profile_id and lp.progress_percent = 50) then
     raise exception 'Student lesson progress was not saved';
   end if;
 end;
