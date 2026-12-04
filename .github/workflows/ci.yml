@@ -69,3 +69,11 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aliens_test
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/test.sql
+      - name: Apply learning engine migration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aliens_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204_learning_engine.sql
+      - name: Test course-to-lesson and student learning flow
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aliens_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/test_learning.sql
