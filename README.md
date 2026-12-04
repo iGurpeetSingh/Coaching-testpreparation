@@ -1,6 +1,6 @@
 # ALIENS COMPANY — Coaching Cloud
 
-A unified React + Vite frontend foundation for three connected workspaces:
+A unified React + Vite frontend and Supabase database foundation for three connected workspaces:
 
 - **AdmitCRM** — admissions and enquiry management
 - **TutorDesk** — teachers, lessons and student management
@@ -10,6 +10,8 @@ A unified React + Vite frontend foundation for three connected workspaces:
 
 ```bash
 npm install
+cp .env.example .env.local
+# Add the Supabase Project URL and publishable key to .env.local
 npm run dev
 ```
 
@@ -20,15 +22,32 @@ npm run build
 npm run preview
 ```
 
+## Supabase setup
+
+The Supabase JavaScript client, authentication screens, session handling, membership lookup and database health check are implemented.
+
+Before creating accounts, run the complete initial schema from [`supabase/schema.sql`](./supabase/schema.sql) in the intended Supabase project's SQL Editor. Follow [`supabase/SETUP.md`](./supabase/SETUP.md), then run [`supabase/verify.sql`](./supabase/verify.sql).
+
+The Vercel project uses these frontend environment variables:
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+
+The publishable key is not a secret; Row Level Security is mandatory. Never add a Supabase service-role or secret key to a `VITE_*` variable or client-side code.
+
 ## Current implementation scope
 
-This repository currently contains the responsive frontend foundation, shared navigation, workspace landing screens, feature routes, empty states and the lavender design system.
+The current database foundation includes identity, institute memberships, roles and permissions, admission enquiries, follow-ups, applications, academic catalogues, teachers, students, guardians, batches, lessons, attendance, homework, doubts, AI conversation records, study library records, institute conversations, notifications, fee plans, invoices, payments, file metadata and audit log storage.
 
-The database provider, authentication provider, institute records, owner UID, AI provider, messaging provider, storage and payment integrations are intentionally not configured yet. No production records or fabricated dashboard statistics are included. Actions that require persistence or external services display a setup notice and do not pretend to save or send data.
+Row Level Security is enabled across application tables. Database triggers create a profile for new Auth users, maintain selected `updated_at` columns and reject cross-institute foreign-key links.
+
+The Platform Owner membership and institute records are intentionally not seeded. The verified owner Auth UID will be assigned in a separate, controlled bootstrap step.
+
+AI provider execution, Storage buckets/policies, WhatsApp/email/push integrations, payment gateway, advanced reporting, and full end-to-end business workflows are not yet complete.
 
 ## Deployment
 
-The project is configured for Vercel with Vite output in `dist` and SPA route rewrites.
+Configured for Vercel with Vite output in `dist` and SPA route rewrites. GitHub Actions runs a production frontend build on pushes and pull requests to `main`.
 
 ## Design tokens
 
