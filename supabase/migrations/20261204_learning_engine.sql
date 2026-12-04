@@ -61,7 +61,7 @@ create policy lesson_progress_student_read on public.lesson_progress
   using (
     exists (
       select 1 from public.students s
-      where s.id = student_id and (
+      where s.id = lesson_progress.student_id and (
         s.user_id = auth.uid()
         or public.has_institute_role(s.institute_id, array['platform_owner','institute_admin'])
         or exists (
@@ -82,10 +82,11 @@ create policy lesson_progress_student_insert on public.lesson_progress
       select 1 from public.students s
       join public.lessons l on l.id = lesson_id
       join public.batch_students bs on bs.student_id = s.id and bs.batch_id = l.batch_id
-      where s.id = student_id
+      where s.id = lesson_progress.student_id
         and s.user_id = auth.uid()
-        and s.institute_id = institute_id
-        and l.institute_id = institute_id
+        and s.institute_id = lesson_progress.institute_id
+        and l.id = lesson_progress.lesson_id
+        and l.institute_id = lesson_progress.institute_id
         and l.is_published = true
         and bs.status = 'active'
     )
@@ -96,11 +97,11 @@ create policy lesson_progress_student_update on public.lesson_progress
   for update to authenticated
   using (exists (
     select 1 from public.students s
-    where s.id = student_id and s.user_id = auth.uid()
+    where s.id = lesson_progress.student_id and s.user_id = auth.uid()
   ))
   with check (exists (
     select 1 from public.students s
-    where s.id = student_id and s.user_id = auth.uid()
+    where s.id = lesson_progress.student_id and s.user_id = auth.uid()
   ));
 
 grant select, insert, update on public.lesson_progress to authenticated;
