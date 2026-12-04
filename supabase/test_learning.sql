@@ -1,6 +1,13 @@
 -- CI-only smoke test for the academic -> lesson -> student learning flow.
 -- Runs after schema.sql and test.sql, against the local PostgreSQL service only.
 
+-- Supabase Auth creates the account before the one-time invitation is accepted.
+insert into auth.users(id, raw_user_meta_data)
+values ('00000000-0000-0000-0000-000000000004', '{"full_name":"Test Student"}')
+on conflict (id) do nothing;
+
+set role authenticated;
+
 do $learning_test_setup$
 declare
   teacher_profile_id uuid;
@@ -77,7 +84,7 @@ begin
         status = excluded.status,
         updated_at = now();
 
-  if not exists(select 1 from public.lesson_progress where lesson_id = lesson_id and student_id = student_profile_id and progress_percent = 50) then
+  if not exists(select 1 from public.lesson_progress lp where lp.lesson_id = lesson_id and lp.student_id = student_profile_id and lp.progress_percent = 50) then
     raise exception 'Student lesson progress was not saved';
   end if;
 end;
@@ -99,3 +106,5 @@ begin
   end if;
 end;
 $learning_objects_check$;
+
+reset role;
