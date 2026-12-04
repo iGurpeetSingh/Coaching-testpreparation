@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import DatabaseGate from "./components/DatabaseGate.jsx";
+import EnquiriesPanel from "./components/EnquiriesPanel.jsx";
 import AuthScreen from "./components/AuthScreen.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 
@@ -186,8 +188,8 @@ function EmptyState({ icon = "layers", title, description, actionLabel, onAction
   );
 }
 
-function App() {
-  const { configured, user, sessionLoading, passwordRecovery, signOut } = useAuth();
+function Dashboard({ user, membership }) {
+  const { signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [activeView, setActiveView] = useState("overview");
   const [search, setSearch] = useState("");
@@ -268,7 +270,7 @@ function App() {
 
         <div className="section-heading section-heading-spaced">
           <div><span className="eyebrow">THREE WORKSPACES · ONE PLATFORM</span><h2>Choose your workspace</h2><p>Each team gets a focused experience, connected to the same foundation.</p></div>
-          <StatusPill tone="pending">Database setup pending</StatusPill>
+          <StatusPill tone="success">Database connected</StatusPill>
         </div>
 
         <section className="workspace-grid">
@@ -466,34 +468,23 @@ function App() {
           <div><h2>{meta.title}</h2><p>Records will be shown here once the platform services are connected.</p></div>
           <button className="button button-primary" onClick={() => showSetupNotice()}><Icon name="plus" size={15} />{actionLabels[activeView] || "Configure section"}</button>
         </div>
-        <section className="panel detail-empty-panel">
-          <EmptyState
-            icon={iconName}
-            title={emptyTitles[activeView] || "This workspace is ready for setup"}
-            description="This section is designed and navigable, but it is not connected to a database yet. No demo records are being shown as real institute data."
-            actionLabel="View platform setup"
-            onAction={() => navigate("shared.institute")}
-          />
-        </section>
+        {activeView === "admitcrm.leads" ? (
+          <EnquiriesPanel instituteId={membership.institute_id} userId={user.id} />
+        ) : (
+          <section className="panel detail-empty-panel">
+            <EmptyState
+              icon={iconName}
+              title={emptyTitles[activeView] || "This workspace is ready for setup"}
+              description="The database is connected. This module's data workflow is being connected next; no demo records are shown as real institute data."
+              actionLabel="Return to overview"
+              onAction={() => navigate("overview")}
+            />
+          </section>
+        )}
         <div className="detail-note"><Icon name="shield" size={17} /><span>Access to this section will be controlled by institute membership, role permissions and record-level authorization.</span></div>
       </div>
     );
   }
-
-  if (!configured) return <AuthScreen configurationMissing />;
-  if (sessionLoading) {
-    return (
-      <main className="auth-shell">
-        <section className="auth-card auth-config-card">
-          <div className="auth-brand"><span>A</span><div><b>ALIENS</b><small>COACHING CLOUD</small></div></div>
-          <h1>Checking account…</h1>
-          <p>Restoring your secure login session.</p>
-        </section>
-      </main>
-    );
-  }
-  if (passwordRecovery) return <AuthScreen />;
-  if (!user) return <AuthScreen />;
 
   return (
     <div className="app-shell">
@@ -506,7 +497,7 @@ function App() {
 
         <button className="institute-switcher" onClick={() => showSetupNotice("Institute switching will be enabled after institute records and memberships are configured.")}>
           <span className="institute-avatar">A</span>
-          <span className="institute-copy"><b>Institute workspace</b><small>Workspace not configured</small></span>
+          <span className="institute-copy"><b>{membership.institute.name}</b><small>{membership.role_code.replaceAll("_", " ")}</small></span>
           <Icon name="chevron" size={15} />
         </button>
 
@@ -561,7 +552,7 @@ function App() {
         </header>
 
         <div className="content-area">
-          <div className="content-topline"><div className="breadcrumb-mobile">{currentPage.group} <span>/</span> {currentPage.title}</div><div className="preview-status"><span className="preview-dot" /> FOUNDATION MODE <span className="preview-divider" /> DATABASE NOT CONNECTED</div></div>
+          <div className="content-topline"><div className="breadcrumb-mobile">{currentPage.group} <span>/</span> {currentPage.title}</div><div className="preview-status"><span className="preview-dot" /> WORKSPACE LIVE <span className="preview-divider" /> DATABASE CONNECTED</div></div>
           {activeView === "overview" ? renderOverview() : activeView.endsWith(".overview") ? renderModuleLanding(activeView.split(".")[0]) : renderDetailPage()}
           <footer className="app-footer"><span>© {new Date().getFullYear()} ALIENS COMPANY</span><span>One platform · Three connected workspaces</span><button onClick={() => showSetupNotice("The platform is in frontend foundation mode. Database and service setup will follow.")}>Platform status <Icon name="info" size={13} /></button></footer>
         </div>
@@ -569,6 +560,31 @@ function App() {
 
       {toast && <div className="toast-message" role="status"><Icon name="info" size={17} /><span>{toast}</span><button aria-label="Dismiss message" onClick={() => setToast("")}><Icon name="close" size={15} /></button></div>}
     </div>
+  );
+}
+
+function App() {
+  const { configured, user, sessionLoading, passwordRecovery } = useAuth();
+
+  if (!configured) return <AuthScreen configurationMissing />;
+  if (sessionLoading) {
+    return (
+      <main className="auth-shell">
+        <section className="auth-card auth-config-card">
+          <div className="auth-brand"><span>A</span><div><b>ALIENS</b><small>COACHING CLOUD</small></div></div>
+          <h1>Checking account…</h1>
+          <p>Restoring your secure login session.</p>
+        </section>
+      </main>
+    );
+  }
+  if (passwordRecovery) return <AuthScreen />;
+  if (!user) return <AuthScreen />;
+
+  return (
+    <DatabaseGate user={user}>
+      {({ membership }) => <Dashboard user={user} membership={membership} />}
+    </DatabaseGate>
   );
 }
 
