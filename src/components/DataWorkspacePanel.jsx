@@ -297,9 +297,29 @@ const CONFIG = {
       status: 'pending'
     })
   },
+  notifications: {
+    title: 'Notifications',
+    description: 'Your notifications are read from the signed-in user inbox. Open items can be marked as read.',
+    table: 'notifications',
+    select: 'id, title, body, category, action_url, read_at, created_at',
+    order: 'created_at',
+    canCreate: false,
+    readAt: true,
+    readOnlyNote: 'Notifications are personal to this signed-in account. Use Mark as read to update the notification record.',
+    columns: [['Notification', 'title'], ['Details', 'body'], ['Category', 'category'], ['Created', 'created_at'], ['Read', 'read_at']]
+  },
   lessons: {
     title: 'Lessons',
     description: 'Lesson records are loaded live. Creating a lesson requires an active Teacher account and teacher membership in this institute.',
+    table: 'lessons',
+    select: 'id, title, starts_at, duration_minutes, status, description',
+    order: 'starts_at',
+    canCreate: false,
+    columns: [['Lesson', 'title'], ['Starts', 'starts_at'], ['Duration (min)', 'duration_minutes'], ['Status', 'status']]
+  },
+  schedule: {
+    title: 'Teaching schedule',
+    description: 'The timetable is loaded from institute lesson records. Creating lessons requires an active Teacher account and teacher membership.',
     table: 'lessons',
     select: 'id, title, starts_at, duration_minutes, status, description',
     order: 'starts_at',
@@ -438,6 +458,24 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
     await loadOptions();
   }
 
+  async function handleMarkRead(record) {
+    if (!config?.readAt || record.read_at) return;
+    setChangingId(record.id);
+    setError('');
+    const { error: updateError } = await supabase.from(config.table)
+      .update({ read_at: new Date().toISOString() })
+      .eq('id', record.id)
+      .eq('user_id', userId)
+      .eq('institute_id', instituteId);
+    if (updateError) {
+      setError(updateError.message);
+    } else {
+      setRecords((current) => current.map((item) => item.id === record.id ? { ...item, read_at: new Date().toISOString() } : item));
+      setNotice('Notification marked as read.');
+    }
+    setChangingId('');
+  }
+
   async function handleStatusChange(record, nextStatus) {
     if (!config?.statusColumn || !config?.statuses?.includes(nextStatus)) return;
     setChangingId(record.id);
@@ -527,7 +565,7 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
       ) : (
         <div className="db-table-wrap">
           <table className="db-table">
-            <thead><tr>{config.columns.map(([label]) => <th key={label}>{label}</th>)}</tr></thead>
+            <thead><tr>{config.columns.map(([label]) => <th key={label}>{label}</th>)}{config.readAt && <th>Action</th>}</tr></thead>
             <tbody>
               {records.map((record) => (
                 <tr key={record.id}>
@@ -540,13 +578,14 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
                       ) : formatCell(readPath(record, key), key)}
                     </td>
                   ))}
+                  {config.readAt && <td>{record.read_at ? 'Read' : <button type="button" className="db-refresh-button" disabled={changingId === record.id} onClick={() => handleMarkRead(record)}>Mark as read</button>}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {isReadOnly && <div className="db-role-note">This list is connected to Supabase. Creating or changing these records requires the appropriate Teacher account and institute membership.</div>}
+      {isReadOnly && <div className="db-role-note">{config.readOnlyNote || 'This list is connected to Supabase. Creating or changing these records requires the appropriate Teacher account and institute membership.'}</div>}
     </section>
   );
 }
