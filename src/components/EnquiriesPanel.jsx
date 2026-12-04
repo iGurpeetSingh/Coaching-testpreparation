@@ -41,6 +41,20 @@ export default function EnquiriesPanel({ instituteId, userId }) {
     loadRecords();
   }, [loadRecords]);
 
+  async function handleStatusChange(record, nextStatus) {
+    setError('');
+    const { error: updateError } = await supabase.from('enquiries')
+      .update({ status: nextStatus })
+      .eq('id', record.id)
+      .eq('institute_id', instituteId);
+    if (updateError) {
+      setError(updateError.message);
+      return;
+    }
+    setRecords((current) => current.map((item) => item.id === record.id ? { ...item, status: nextStatus } : item));
+    setNotice('Enquiry status updated in Supabase.');
+  }
+
   async function handleCreate(event) {
     event.preventDefault();
     setSaving(true);
@@ -129,7 +143,9 @@ export default function EnquiriesPanel({ instituteId, userId }) {
                   <td><b>{record.enquiry_code}</b></td>
                   <td>{record.student_name}</td>
                   <td>{record.student_phone || record.student_email || '—'}</td>
-                  <td><span className="db-status-tag">{record.status.replaceAll('_', ' ')}</span></td>
+                  <td><select className="db-status-select" value={record.status} onChange={(event) => handleStatusChange(record, event.target.value)}>
+                    {['new','contacted','qualified','demo_test','application','offer','admitted','not_interested','lost','on_hold','disqualified'].map((status) => <option value={status} key={status}>{status.replaceAll('_', ' ')}</option>)}
+                  </select></td>
                   <td>{new Date(record.created_at).toLocaleDateString('en-IN')}</td>
                 </tr>
               ))}
