@@ -37,6 +37,25 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  const acceptPendingStudentInvite = useCallback(async () => {
+    if (!supabase) return false;
+    let code = '';
+    try {
+      code = window.sessionStorage.getItem('aliens-student-invite-code') || '';
+    } catch {
+      code = '';
+    }
+    if (!code) return false;
+
+    const { error } = await supabase.rpc('accept_student_invite', { _invite_code: code });
+    if (error) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error(`Your login is valid, but the student invitation could not be accepted: ${error.message}. Check that you used the invited email address and the migration has been run.`);
+    }
+    try { window.sessionStorage.removeItem('aliens-student-invite-code'); } catch {}
+    return true;
+  }, []);
+
   const signIn = useCallback(async (email, password) => {
     if (!supabase) throw new Error('Supabase is not configured.');
     const { data, error } = await supabase.auth.signInWithPassword({
@@ -44,10 +63,11 @@ export function AuthProvider({ children }) {
       password,
     });
     if (error) throw error;
-    return data;
-  }, []);
+    const inviteAccepted = await acceptPendingStudentInvite();
+    return { ...data, inviteAccepted };
+  }, [acceptPendingStudentInvite]);
 
-  const signUp = useCallback(async ({ fullName, email, password }) => {
+  const signUp = useCallback(async ({ fullName, email, password, inviteCode }) => {
     if (!supabase) throw new Error('Supabase is not configured.');
 
     const { data, error } = await supabase.auth.signUp({
@@ -59,12 +79,25 @@ export function AuthProvider({ children }) {
     });
 
     if (error) throw error;
+    if (inviteCode?.trim()) {
+      try { window.sessionStorage.setItem('aliens-student-invite-code', inviteCode.trim()); } catch {}
+    }
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
       throw new Error('An account with this email may already exist. Please sign in instead.');
     }
 
     // With Supabase email confirmation disabled, signUp returns a session.
     // Keep that session so the new user enters the app immediately.
+    let inviteAccepted = false;
+    if (data.session && inviteCode?.trim()) {
+      try {
+        inviteAccepted = await acceptPendingStudentInvite();
+      } catch (inviteError) {
+        await supabase.auth.signOut({ scope: 'local' });
+        throw inviteError;
+      }
+    }
+
     if (data.session) {
       setSession(data.session);
       setSessionLoading(false);
@@ -73,9 +106,10 @@ export function AuthProvider({ children }) {
     return {
       user: data.user,
       session: data.session,
+      inviteAccepted,
       requiresEmailVerification: !data.session,
     };
-  }, []);
+  }, [acceptPendingStudentInvite]);
 
   const resetPassword = useCallback(async (email) => {
     if (!supabase) throw new Error('Supabase is not configured.');
