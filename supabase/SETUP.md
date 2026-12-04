@@ -43,19 +43,45 @@ In Supabase → Authentication → URL Configuration:
 - Add the relevant Vercel preview domain pattern if preview deployments will be used.
 - Add `http://localhost:5173/**` for local development.
 
-In Supabase → Authentication → Providers, enable Email. Keep email verification enabled for real accounts unless the institute owner explicitly chooses a different account-verification policy.
+In Supabase → Authentication → Sign In / Providers → Email, enable Email. Keep **Confirm email** enabled for real accounts when custom SMTP is configured.
 
-## 5. First account and Platform Owner
+## 5. Fix “email rate limit exceeded”
 
-After the schema is installed, create the intended owner account using the application Sign up screen and verify its email if verification is enabled.
+This error is returned by Supabase Auth, not by the React form. Supabase's built-in email service is only for testing: it currently sends a maximum of **2 emails per hour for the entire project** and is restricted to addresses belonging to the Supabase organization team. It cannot be increased while using the built-in provider.
 
-The Platform Owner membership is deliberately **not** seeded automatically. The owner account's verified Supabase Auth user UUID must be confirmed before running a privileged SQL statement to assign the global `platform_owner` membership.
+Choose one of these paths:
 
-Do not give an ordinary user the Platform Owner role. Do not use an email address as the membership ID; use the exact UUID from Supabase Authentication → Users.
+### Temporary development test — no SMTP required
+
+1. Open Supabase Dashboard → Authentication → Sign In / Providers → Email.
+2. Temporarily turn **Confirm email** off.
+3. Save the provider settings.
+4. Return to the ALIENS website and create the account.
+5. Sign in explicitly with the same email and password.
+
+With confirmation disabled, Supabase marks the email as confirmed without proving ownership. Use this only for a controlled development test. Turn it back on before inviting real users, and do not use this as the production email-verification policy.
+
+### Production setup — recommended
+
+1. Create an account with an email provider such as Resend, Brevo, Postmark, AWS SES, or SendGrid.
+2. Verify a sender/domain with that provider and obtain its SMTP host, port, username, and password.
+3. In Supabase Dashboard → Authentication → SMTP Settings, enable Custom SMTP and enter those SMTP credentials plus the sender name and sender email.
+4. Save the settings, then send a test signup confirmation email.
+5. Keep **Confirm email** enabled. Adjust the email rate limit under Authentication → Rate Limits only after Custom SMTP is configured.
+
+Do not place SMTP credentials, a Supabase service-role key, or an `sb_secret_...` key in frontend code or any `VITE_*` environment variable.
+
+Before retrying a signup that returned the rate-limit error, check Authentication → Users for that email. Do not repeatedly submit the form.
+
+## 6. First account and Platform Owner
+
+After the schema is installed and the account is created, the intended owner account's Auth user UUID must be confirmed before running a privileged SQL statement to assign the global `platform_owner` membership.
+
+The Platform Owner membership is deliberately **not** seeded automatically. Do not give an ordinary user the Platform Owner role. Do not use an email address as the membership ID; use the exact UUID from Supabase Authentication → Users.
 
 Only after the owner membership exists should the owner create the first institute and assign institute memberships.
 
-## 6. What is not configured yet
+## 7. What is not configured yet
 
 This is the first database foundation, not the full production application. The following remain later implementation tasks:
 
