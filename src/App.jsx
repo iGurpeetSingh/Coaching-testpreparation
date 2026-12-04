@@ -3,6 +3,9 @@ import DatabaseGate from "./components/DatabaseGate.jsx";
 import EnquiriesPanel from "./components/EnquiriesPanel.jsx";
 import DataWorkspacePanel from "./components/DataWorkspacePanel.jsx";
 import AdmissionsReports from "./components/AdmissionsReports.jsx";
+import AcademicSetupPanel from "./components/AcademicSetupPanel.jsx";
+import LessonsWorkspace from "./components/LessonsWorkspace.jsx";
+import StudentLearningPortal from "./components/StudentLearningPortal.jsx";
 import AuthScreen from "./components/AuthScreen.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 
@@ -488,10 +491,8 @@ function Dashboard({ user, membership }) {
           <AdmissionsReports instituteId={membership.institute_id} />
         ) : activeView === "tutordesk.students" ? (
           <DataWorkspacePanel type="students" instituteId={membership.institute_id} userId={user.id} />
-        ) : activeView === "tutordesk.schedule" ? (
-          <DataWorkspacePanel type="schedule" instituteId={membership.institute_id} userId={user.id} />
-        ) : activeView === "tutordesk.lessons" ? (
-          <DataWorkspacePanel type="lessons" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "tutordesk.schedule" || activeView === "tutordesk.lessons" ? (
+          <LessonsWorkspace instituteId={membership.institute_id} userId={user.id} />
         ) : activeView === "tutordesk.homework" ? (
           <DataWorkspacePanel type="homework" instituteId={membership.institute_id} userId={user.id} />
         ) : activeView === "tutordesk.fees" ? (
@@ -500,10 +501,7 @@ function Dashboard({ user, membership }) {
             <DataWorkspacePanel type="invoices" instituteId={membership.institute_id} userId={user.id} />
           </>
         ) : activeView === "shared.institute" ? (
-          <>
-            <DataWorkspacePanel type="courses" instituteId={membership.institute_id} userId={user.id} />
-            <DataWorkspacePanel type="batches" instituteId={membership.institute_id} userId={user.id} />
-          </>
+          <AcademicSetupPanel instituteId={membership.institute_id} userId={user.id} />
         ) : activeView.startsWith("doubtdesk.") ? (
           <section className="panel detail-empty-panel">
             <EmptyState
@@ -627,7 +625,9 @@ function App() {
 
   return (
     <DatabaseGate user={user}>
-      {({ membership }) => <Dashboard user={user} membership={membership} />}
+      {({ membership }) => membership.role_code === 'student'
+        ? <StudentLearningPortal user={user} institute={membership.institute} />
+        : <Dashboard user={user} membership={membership} />}
     </DatabaseGate>
   );
 }
