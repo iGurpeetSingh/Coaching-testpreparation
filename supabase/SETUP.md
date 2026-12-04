@@ -63,3 +63,26 @@ Before public launch:
 - Configure and test a reliable custom SMTP provider.
 - Review the Supabase Auth rate limits and password policy.
 - Keep the publishable key in the browser and all privileged keys server-side.
+
+
+## 7. Initialize the first institute and activate the database-backed dashboard
+
+After the initial schema has run successfully:
+
+1. Return to the ALIENS website and refresh it.
+2. The first signed-in account will see the **Create your institute** setup screen.
+3. Enter the institute name and a URL-safe slug (lowercase letters, numbers and hyphens).
+4. The app calls the database function `create_first_institute`. It creates the first institute and makes the current signed-in user its `institute_admin`.
+5. The RPC is protected: it can only create an institute when the database contains no institutes, and a transaction lock prevents two simultaneous first-run claims.
+
+If an institute already exists, the function refuses to create another one. An existing administrator must invite the new account instead.
+
+## 8. First database-backed workflow
+
+The first connected operational screen is **AdmitCRM → Leads**:
+- Reads the current institute's enquiries from `public.enquiries`.
+- Creates enquiries with a unique enquiry code and the signed-in user as creator.
+- Supabase Row Level Security checks institute membership and role before allowing access.
+
+Other module tables are created by the initial schema, but their screens are not all wired to full CRUD yet. They should be connected module-by-module rather than showing demo data as real records.
+
