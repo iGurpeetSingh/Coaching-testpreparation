@@ -1,4 +1,4 @@
-name: Frontend build
+name: Frontend and database build
 
 on:
   push:
@@ -7,8 +7,21 @@ on:
     branches: [main]
 
 jobs:
-  build:
+  build-and-schema-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aliens_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aliens_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,7 +29,43 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Install frontend dependencies
         run: npm install
       - name: Build frontend
         run: npm run build
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare minimal Supabase Auth test schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aliens_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create schema auth;
+          create table auth.users (
+            id uuid primary key,
+            raw_user_meta_data jsonb not null default '{}'::jsonb
+          );
+          create or replace function auth.uid()
+          returns uuid
+          language sql
+          stable
+          as $function$
+            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+          $function$;
+          grant usage on schema auth to anon, authenticated;
+          grant execute on function auth.uid() to anon, authenticated;
+          insert into auth.users (id, raw_user_meta_data) values
+            ('00000000-0000-0000-0000-000000000001', '{"full_name":"Tenant A Owner"}'),
+            ('00000000-0000-0000-0000-000000000002', '{"full_name":"Tenant B Owner"}');
+          SQL
+      - name: Apply initial database schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aliens_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
+      - name: Test RLS, tenant boundaries and profile bootstrap
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aliens_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/test.sql
