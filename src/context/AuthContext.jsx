@@ -53,6 +53,9 @@ export function AuthProvider({ children }) {
       throw new Error(`Your login is valid, but the student invitation could not be accepted: ${error.message}. Check that you used the invited email address and the migration has been run.`);
     }
     try { window.sessionStorage.removeItem('aliens-student-invite-code'); } catch {}
+    // The membership row was added after the original database-gate check; reload
+    // so DatabaseGate fetches the new student role and opens the learning portal.
+    window.location.reload();
     return true;
   }, []);
 
