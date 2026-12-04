@@ -1,0 +1,105 @@
+-- CI-only smoke test for the academic -> lesson -> student learning flow.
+-- Runs after schema.sql and test.sql, against the local PostgreSQL service only.
+
+do $learning_test_setup$
+declare
+  teacher_profile_id uuid;
+  invite_code text;
+  student_profile_id uuid := '30000000-0000-0000-0000-000000000003';
+  course_id uuid := '40000000-0000-0000-0000-000000000001';
+  subject_id uuid := '50000000-0000-0000-0000-000000000001';
+  chapter_id uuid := '60000000-0000-0000-0000-000000000001';
+  batch_id uuid := '70000000-0000-0000-0000-000000000001';
+  lesson_id uuid := '80000000-0000-0000-0000-000000000001';
+  institute_id uuid := '10000000-0000-0000-0000-000000000001';
+begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001', true);
+  perform set_config('request.jwt.claim.email','admin-a@example.com', true);
+
+  teacher_profile_id := public.activate_self_as_teacher(institute_id);
+  if teacher_profile_id is null then
+    raise exception 'Admin self teacher activation did not return a teacher profile';
+  end if;
+
+  insert into public.courses(id,institute_id,name,code,created_by)
+  values(course_id,institute_id,'Learning Test Course','LEARN-TEST','00000000-0000-0000-0000-000000000001');
+
+  insert into public.subjects(id,institute_id,course_id,name,code)
+  values(subject_id,institute_id,course_id,'Science','SCI');
+
+  insert into public.chapters(id,institute_id,subject_id,title,sequence_no)
+  values(chapter_id,institute_id,subject_id,'Light - Reflection and Refraction',1);
+
+  insert into public.batches(id,institute_id,course_id,name,code,status)
+  values(batch_id,institute_id,course_id,'Science Test Batch','SCI-TEST','active');
+
+  insert into public.students(id,institute_id,full_name,email,grade_label,status)
+  values(student_profile_id,institute_id,'Test Student','student-a@example.com','Class 10','active');
+
+  insert into public.batch_students(institute_id,batch_id,student_id,status)
+  values(institute_id,batch_id,student_profile_id,'active');
+
+  invite_code := public.create_student_invite(student_profile_id, 168);
+  if invite_code is null or length(invite_code) < 32 then
+    raise exception 'Student invitation code was not generated securely';
+  end if;
+
+  insert into auth.users(id,raw_user_meta_data)
+  values('00000000-0000-0000-0000-000000000004','{"full_name":"Test Student"}')
+  on conflict (id) do nothing;
+
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004', true);
+  perform set_config('request.jwt.claim.email','student-a@example.com', true);
+
+  if public.accept_student_invite(invite_code) <> student_profile_id then
+    raise exception 'Student invite did not link the student profile';
+  end if;
+
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001', true);
+  perform set_config('request.jwt.claim.email','admin-a@example.com', true);
+
+  insert into public.lessons(
+    id,institute_id,batch_id,subject_id,chapter_id,teacher_id,title,content_markdown,is_published,published_at
+  )
+  values(
+    lesson_id,institute_id,batch_id,subject_id,chapter_id,'00000000-0000-0000-0000-000000000001',
+    'Introduction to Reflection','Reflection is the bouncing back of light.\n\nThe angle of incidence equals the angle of reflection.',true,now()
+  );
+
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004', true);
+  perform set_config('request.jwt.claim.email','student-a@example.com', true);
+
+  if not exists(select 1 from public.lessons where id = lesson_id and is_published = true) then
+    raise exception 'Student cannot read a published lesson assigned to their active batch';
+  end if;
+
+  insert into public.lesson_progress(institute_id,lesson_id,student_id,status,progress_percent,last_paragraph)
+  values(institute_id,lesson_id,student_profile_id,'in_progress',50,1)
+  on conflict(lesson_id,student_id) do update
+    set progress_percent = excluded.progress_percent,
+        last_paragraph = excluded.last_paragraph,
+        status = excluded.status,
+        updated_at = now();
+
+  if not exists(select 1 from public.lesson_progress where lesson_id = lesson_id and student_id = student_profile_id and progress_percent = 50) then
+    raise exception 'Student lesson progress was not saved';
+  end if;
+end;
+$learning_test_setup$;
+
+do $learning_objects_check$
+begin
+  if to_regclass('public.lesson_progress') is null then
+    raise exception 'lesson_progress table is missing';
+  end if;
+  if to_regclass('public.student_invites') is null then
+    raise exception 'student_invites table is missing';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='lessons' and column_name='content_markdown'
+  ) then
+    raise exception 'Lesson content column is missing';
+  end if;
+end;
+$learning_objects_check$;
