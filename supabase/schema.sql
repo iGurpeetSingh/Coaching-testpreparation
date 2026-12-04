@@ -1661,6 +1661,89 @@ drop policy if exists audit_logs_insert_actor on public.audit_logs;
 create policy audit_logs_insert_actor on public.audit_logs for insert to authenticated
   with check (actor_id = auth.uid() and public.has_institute_role(institute_id, null));
 
+-- First-install bootstrap: the first authenticated account can create the
+-- first institute exactly once and becomes its institute_admin. After the first
+-- institute exists, all future institute creation must be done by an authorized
+-- platform owner workflow.
+create or replace function public.create_first_institute(_name text, _slug text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, auth
+as $create_first_institute$
+declare
+  new_institute_id uuid;
+  safe_name text := trim(coalesce(_name, ''));
+  safe_slug text := lower(trim(coalesce(_slug, '')));
+begin
+  if auth.uid() is null then
+    raise exception 'You must be signed in to create the first institute.'
+      using errcode = '42501';
+  end if;
+
+  if length(safe_name) < 2 or length(safe_name) > 120 then
+    raise exception 'Institute name must contain between 2 and 120 characters.'
+      using errcode = '22023';
+  end if;
+
+  if length(safe_slug) < 3 or length(safe_slug) > 80
+     or safe_slug !~ '^[a-z0-9]+(-[a-z0-9]+)*
+-- ---------------------------------------------------------------------------
+
+grant usage on schema public to anon, authenticated;
+grant select on public.roles, public.permissions, public.role_permissions to authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.institutes, public.institute_memberships,
+  public.courses, public.subjects, public.chapters, public.batches,
+  public.lead_sources, public.enquiries, public.followups, public.counselling_sessions,
+  public.demo_sessions, public.applications,
+  public.teachers, public.students, public.guardians, public.guardian_links, public.consent_records,
+  public.batch_teachers, public.batch_students, public.lessons, public.attendance,
+  public.homework, public.homework_submissions, public.learning_goals,
+  public.doubts, public.doubt_answers, public.ai_conversations, public.ai_messages,
+  public.study_folders, public.saved_explanations, public.flashcards, public.review_history,
+  public.community_contributions, public.conversations, public.conversation_members, public.messages,
+  public.notifications, public.fee_plans, public.invoices, public.payments, public.file_metadata, public.audit_logs
+to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.health_check() to anon, authenticated;
+
+commit;
+
+-- After this migration, the project owner can create the first global owner
+-- membership using the verified auth.users UUID. Do not run that step until
+-- the intended account has been created and the UID has been confirmed.
+ then
+    raise exception 'Institute URL slug must be 3-80 characters and contain only lowercase letters, numbers and single hyphens.'
+      using errcode = '22023';
+  end if;
+
+  -- Serialize first-run setup so two new users cannot both become the first admin.
+  perform pg_advisory_xact_lock(hashtextextended('aliens-company-first-institute', 0));
+
+  if exists (select 1 from public.institutes limit 1) then
+    raise exception 'The first institute has already been created. Ask a platform administrator to invite your account.'
+      using errcode = '42501';
+  end if;
+
+  insert into public.institutes (name, slug, created_by)
+  values (safe_name, safe_slug, auth.uid())
+  returning id into new_institute_id;
+
+  insert into public.institute_memberships (
+    institute_id, user_id, role_code, membership_status
+  )
+  values (
+    new_institute_id, auth.uid(), 'institute_admin', 'active'
+  );
+
+  return new_institute_id;
+end;
+$create_first_institute$;
+
+revoke all on function public.create_first_institute(text, text) from public, anon;
+grant execute on function public.create_first_institute(text, text) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 11. Least-privilege SQL grants (RLS remains the data-access boundary)
 -- ---------------------------------------------------------------------------
