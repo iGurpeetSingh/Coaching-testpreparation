@@ -86,3 +86,52 @@ The first connected operational screen is **AdmitCRM → Leads**:
 
 Other module tables are created by the initial schema, but their screens are not all wired to full CRUD yet. They should be connected module-by-module rather than showing demo data as real records.
 
+
+
+## 9. Learning Engine migration
+
+The initial `schema.sql` is the database foundation. The course-to-lesson learning workflow adds a second migration:
+
+- `supabase/migrations/20261204_learning_engine.sql`
+
+Run it **once** in Supabase SQL Editor after the initial schema has succeeded. It is safe to re-run. It adds:
+- Chapter-linked lesson content, video URL, publish state and publication timestamp.
+- Student lesson progress and Row Level Security.
+- An admin-controlled way to activate the current account as a Teacher for testing lessons.
+- Secure, one-time, email-bound student invitation codes and the student account linking function.
+
+After running the migration, refresh the Vercel app. Under Institute Setup create Course → Subject → Chapter → Batch. Under TutorDesk → Lessons activate the Teacher profile, create lesson text and publish it to the batch. Under TutorDesk → Students create a student profile, assign the batch and generate a one-time invite code. The student creates an ALIENS account using the same invited email and the code. The account then opens the Student Learning Portal.
+
+The reader uses the browser's built-in speech synthesis, so no paid text-to-speech provider is required. It highlights one paragraph at a time. A compatible current browser (Chrome/Edge) is recommended.
+
+## 10. AI Tutor server configuration
+
+The AI route is `api/ai/tutor.js`. It validates the caller's Supabase access token, confirms the active Student membership, calls Groq from the Vercel server and saves the question, answer and conversation to Supabase.
+
+Add these variables in Vercel → Project → Settings → Environment Variables for Production, Preview and Development:
+
+- `SUPABASE_SERVICE_ROLE_KEY` — Supabase server-only service role key. Set type to Secret/Encrypted. Never add a `VITE_` prefix.
+- `GROQ_API_KEY` — Groq API key. Set type to Secret/Encrypted. Never add a `VITE_` prefix.
+- `GROQ_MODEL` — optional model id. The route defaults to `openai/gpt-oss-20b`.
+
+Also add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as server-side aliases if desired; otherwise the endpoint can read the already-configured `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
+
+After adding server environment variables, redeploy Production. Do not paste either secret into the React app, GitHub source, browser console or chat.
+
+If the two secret variables are not configured, the AI endpoint deliberately returns an explicit configuration error; it does not show a fake AI answer.
+
+## 11. Current implementation boundary
+
+Working in this learning iteration:
+- Course, Subject, Chapter and Batch create/read/edit/delete/status updates.
+- Teacher lesson authoring, lesson content editing, batch publication and preview.
+- Student invitation and account-to-profile linking with one-time, email-bound code.
+- Student batch lesson list, line-by-line browser voice reading and saved lesson progress.
+- Text-based DoubtDesk AI requests and database history after Groq server configuration.
+
+Not yet included:
+- Direct PDF/video file uploads to Supabase Storage.
+- Image OCR / photo question processing and speech-to-text input.
+- Native audio generation and recorded teacher voice.
+- Homework authoring/marking and graded test engine.
+These require their own storage, transcription, media or assessment workflows; they must not be presented as enabled until implemented and tested.
