@@ -2,7 +2,7 @@
 -- GitHub Actions creates a minimal auth schema to emulate the Supabase Auth objects
 -- used by the initial migration. This is not run against the owner's real project.
 
-do $$
+do $profile_backfill_check$
 begin
   if not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-000000000001') then
     raise exception 'Auth test user A missing';
@@ -27,13 +27,13 @@ begin
     raise exception 'Expected RLS to be enabled on all 46 application tables';
   end if;
 end;
-$;
+$profile_backfill_check$;
 
 -- Verify that the Auth trigger also creates profiles for accounts created after migration.
 insert into auth.users (id, raw_user_meta_data)
 values ('00000000-0000-0000-0000-000000000003', '{"full_name":"New Signup"}');
 
-do $
+do $auth_trigger_check$
 begin
   if not exists (
     select 1 from public.profiles
@@ -43,7 +43,7 @@ begin
     raise exception 'Auth signup trigger did not create a profile';
   end if;
 end;
-$;
+$auth_trigger_check$;
 
 insert into public.institutes (id, name, slug, created_by) values
   ('10000000-0000-0000-0000-000000000001','Tenant A','tenant-a','00000000-0000-0000-0000-000000000001'),
