@@ -82,14 +82,15 @@ export default function AuthScreen({ configurationMissing = false }) {
           setPassword('');
           setConfirmPassword('');
           setFullName('');
-          setNotice('Email confirmation is enabled. Verify this email, then sign in again in this same browser tab to complete the student invitation.');
+          setNotice(inviteCode.trim()
+            ? 'Email confirmation is enabled. Verify this email, then sign in again in this same browser tab to complete the student invitation.'
+            : 'Email confirmation is enabled. Verify your email, then sign in here.');
         } else if (result.inviteAccepted) {
           setInviteCode('');
           window.location.reload();
           return;
         }
-        }
-        // When confirmation is OFF, Supabase returns a session and App opens AccountSuccess.
+        // When confirmation is OFF, Supabase returns a session and App opens the next workspace.
       } else if (mode === 'forgot') {
         await resetPassword(email);
         setNotice('If an account exists for this email, a password reset link has been sent. Open the email and follow the link to choose a new password.');
