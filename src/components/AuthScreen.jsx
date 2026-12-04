@@ -85,7 +85,8 @@ export default function AuthScreen({ configurationMissing = false }) {
           setNotice('Email confirmation is enabled. Verify this email, then sign in again in this same browser tab to complete the student invitation.');
         } else if (result.inviteAccepted) {
           setInviteCode('');
-          setNotice('Student account created and linked to the invited institute. Opening your learning workspace…');
+          window.location.reload();
+          return;
         }
         }
         // When confirmation is OFF, Supabase returns a session and App opens AccountSuccess.
@@ -99,7 +100,11 @@ export default function AuthScreen({ configurationMissing = false }) {
         setMode('signin');
         setNotice('Password updated successfully. Sign in using your new password.');
       } else {
-        await signIn(email, password);
+        const result = await signIn(email, password);
+        if (result.inviteAccepted) {
+          window.location.reload();
+          return;
+        }
         try {
           window.localStorage.setItem('aliens-account-created', 'true');
         } catch {
