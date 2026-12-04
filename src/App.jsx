@@ -1,4 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import AuthScreen from "./components/AuthScreen.jsx";
+import { useAuth } from "./context/AuthContext.jsx";
+import { checkDatabaseConnection } from "./lib/supabase.js";
 
 const modules = {
   admitcrm: {
@@ -187,7 +190,20 @@ function EmptyState({ icon = "layers", title, description, actionLabel, onAction
 }
 
 function App() {
+  const {
+    configured,
+    user,
+    sessionLoading,
+    memberships,
+    membershipsLoading,
+    membershipError,
+    refreshMemberships,
+    signOut,
+  } = useAuth();
   const [activeView, setActiveView] = useState("overview");
+  const [databaseStatus, setDatabaseStatus] = useState({ connected: false, reason: "checking", message: "Checking database connection…" });
+  const [databaseRefresh, setDatabaseRefresh] = useState(0);
+  const [authActionError, setAuthActionError] = useState("");
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -196,13 +212,78 @@ function App() {
   const [doubtText, setDoubtText] = useState("");
 
   const currentPage = pageMeta[activeView] || pageMeta.overview;
+  const roleCodes = useMemo(() => new Set(memberships.map((membership) => membership.role_code)), [memberships]);
+  const isPlatformOwner = roleCodes.has("platform_owner");
+  const isInstituteAdmin = roleCodes.has("institute_admin");
+  const canManageInstitute = isPlatformOwner || isInstituteAdmin;
+
+  function canAccessModule(moduleKey) {
+    if (isPlatformOwner || isInstituteAdmin) return true;
+    if (moduleKey === "admitcrm") return roleCodes.has("admission_manager") || roleCodes.has("counsellor");
+    if (moduleKey === "tutordesk") return roleCodes.has("teacher");
+    if (moduleKey === "doubtdesk") return roleCodes.has("student");
+    return false;
+  }
+
+  function canAccessPage(pageId) {
+    if (pageId === "overview") return true;
+    const moduleKey = pageId.split(".")[0];
+    if (modules[moduleKey]) return canAccessModule(moduleKey);
+    if (pageId === "shared.institute") return canManageInstitute;
+    return memberships.length > 0;
+  }
+
+  const visibleSidebarGroups = useMemo(() => sidebarGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canAccessPage(item.id)),
+    }))
+    .filter((group) => group.items.length > 0), [memberships, roleCodes]);
+
+  const visibleNavItems = useMemo(() => visibleSidebarGroups.flatMap((group) => group.items), [visibleSidebarGroups]);
+
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return allNavItems.slice(0, 7);
-    return allNavItems.filter((item) => item.label.toLowerCase().includes(query) || item.id.toLowerCase().includes(query)).slice(0, 8);
-  }, [search]);
+    if (!query) return visibleNavItems.slice(0, 7);
+    return visibleNavItems.filter((item) => item.label.toLowerCase().includes(query) || item.id.toLowerCase().includes(query)).slice(0, 8);
+  }, [search, visibleNavItems]);
+
+  const allowedModules = useMemo(
+    () => Object.entries(modules).filter(([moduleKey]) => canAccessModule(moduleKey)),
+    [memberships, roleCodes]
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!configured) {
+      setDatabaseStatus({ connected: false, reason: "missing_environment", message: "Supabase environment variables are missing." });
+      return () => { active = false; };
+    }
+    checkDatabaseConnection().then((status) => {
+      if (active) setDatabaseStatus(status);
+    });
+    return () => { active = false; };
+  }, [configured, databaseRefresh]);
+
+  useEffect(() => {
+    if (!membershipsLoading && memberships.length > 0 && !canAccessPage(activeView)) {
+      setActiveView("overview");
+    }
+  }, [membershipsLoading, memberships, activeView, roleCodes]);
+
+  useEffect(() => {
+    if (authActionError) {
+      const timer = window.setTimeout(() => setAuthActionError(""), 5000);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [authActionError]);
 
   function navigate(id) {
+    if (!canAccessPage(id)) {
+      setToast("This section is not included in the role assigned to your account.");
+      return;
+    }
     setActiveView(id);
     setSearch("");
     setSearchOpen(false);
@@ -251,7 +332,7 @@ function App() {
         </div>
 
         <section className="workspace-grid">
-          {Object.entries(modules).map(([key, module]) => (
+          {allowedModules.map(([key, module]) => (
             <article className={"workspace-card " + module.tone} key={key}>
               <div className="workspace-card-top">
                 <div className={"workspace-icon " + module.tone}><Icon name={module.icon} size={22} /></div>
@@ -459,6 +540,12 @@ function App() {
     );
   }
 
+  if (!configured) return <AuthScreen configurationMissing />;
+  if (sessionLoading || membershipsLoading) {
+    return <main className="auth-shell"><section className="auth-card auth-config-card"><div className="auth-brand"><span>A</span><div><b>ALIENS</b><small>COACHING CLOUD</small></div></div><h1>Preparing your workspace</h1><p>Restoring the secure session and checking institute permissions…</p></section></main>;
+  }
+  if (!user) return <AuthScreen />;
+
   return (
     <div className="app-shell">
       {mobileSidebarOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileSidebarOpen(false)} />}
@@ -470,12 +557,12 @@ function App() {
 
         <button className="institute-switcher" onClick={() => showSetupNotice("Institute switching will be enabled after institute records and memberships are configured.")}>
           <span className="institute-avatar">A</span>
-          <span className="institute-copy"><b>Institute workspace</b><small>Workspace not configured</small></span>
+          <span className="institute-copy"><b>{memberships.find((membership) => membership.institutes?.name)?.institutes?.name || (isPlatformOwner ? "Platform Owner" : "Institute workspace")}</b><small>{memberships.length ? "Authorized membership" : "No workspace membership"}</small></span>
           <Icon name="chevron" size={15} />
         </button>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
-          {sidebarGroups.map((group) => (
+          {visibleSidebarGroups.map((group) => (
             <div className="nav-group" key={group.label}>
               <div className="nav-group-heading">{group.label}{group.note && <span>{group.note}</span>}</div>
               {group.items.map((item) => (
@@ -492,9 +579,9 @@ function App() {
         <div className="sidebar-bottom">
           <div className="setup-mini-card">
             <div className="setup-mini-top"><span className="setup-mini-icon"><Icon name="layers" size={16} /></span><StatusPill tone="pending">In setup</StatusPill></div>
-            <b>Platform foundation</b>
-            <p>Frontend workspace is ready for database configuration.</p>
-            <button onClick={() => navigate("shared.institute")}>View setup <Icon name="arrow" size={13} /></button>
+            <b>{databaseStatus.connected ? "Database connected" : "Database setup"}</b>
+            <p>{databaseStatus.connected ? "Supabase is responding to the application." : "Run the Supabase schema migration to activate data services."}</p>
+            {canManageInstitute && <button onClick={() => navigate("shared.institute")}>View setup <Icon name="arrow" size={13} /></button>}
           </div>
           <div className="sidebar-foot"><span className="sidebar-foot-mark">A</span><span>ALIENS COMPANY</span><span className="version-label">FOUNDATION</span></div>
         </div>
@@ -515,15 +602,29 @@ function App() {
             </div>
             <span className="topbar-divider" />
             <button className={"icon-button notification-button " + (notificationsOpen ? "icon-button-active" : "")} aria-label="Notifications" onClick={() => setNotificationsOpen((value) => !value)}><Icon name="bell" size={18} /></button>
-            <div className="account-chip"><div className="account-avatar"><Icon name="user" size={16} /></div><div><b>Account setup</b><small>Not linked</small></div><Icon name="chevron" size={14} /></div>
+            <div className="account-chip account-chip-auth"><div className="account-avatar"><Icon name="user" size={16} /></div><div><b>{user?.user_metadata?.full_name || "Signed in"}</b><small>{user?.email || "Authenticated account"}</small></div><button className="signout-button" onClick={async () => { try { await signOut(); } catch (error) { setAuthActionError(error.message || "Sign out failed."); } }}>Sign out</button></div>
             {notificationsOpen && <div className="notification-popover"><div className="popover-head"><b>Notifications</b><StatusPill>In-app</StatusPill></div><EmptyState icon="bell" title="No notifications yet" description="Updates will appear here when institute services are connected." /></div>}
           </div>
         </header>
 
         <div className="content-area">
-          <div className="content-topline"><div className="breadcrumb-mobile">{currentPage.group} <span>/</span> {currentPage.title}</div><div className="preview-status"><span className="preview-dot" /> FOUNDATION MODE <span className="preview-divider" /> DATABASE NOT CONNECTED</div></div>
-          {activeView === "overview" ? renderOverview() : activeView.endsWith(".overview") ? renderModuleLanding(activeView.split(".")[0]) : renderDetailPage()}
-          <footer className="app-footer"><span>© {new Date().getFullYear()} ALIENS COMPANY</span><span>One platform · Three connected workspaces</span><button onClick={() => showSetupNotice("The platform is in frontend foundation mode. Database and service setup will follow.")}>Platform status <Icon name="info" size={13} /></button></footer>
+          <div className="content-topline"><div className="breadcrumb-mobile">{currentPage.group} <span>/</span> {currentPage.title}</div><div className="preview-status"><span className="preview-dot" /> {databaseStatus.connected ? "SUPABASE CONNECTED" : "DATABASE SETUP PENDING"}</div></div>
+          {!databaseStatus.connected && <div className="inline-setup-alert"><Icon name="info" size={15} /><span>{databaseStatus.reason === "database_or_migration" ? "Supabase keys are detected, but the database schema or health-check function is not available yet. Run supabase/schema.sql in the SQL Editor." : databaseStatus.message}</span></div>}
+          {membershipError ? (
+            <section className="panel membership-panel"><div className="empty-icon"><Icon name="database" size={22} /></div><h2>Database schema is not ready</h2><p>{membershipError}</p><p>Open the Supabase SQL Editor and run <code>supabase/schema.sql</code> from this repository, then retry.</p><button className="button button-primary" onClick={() => { setDatabaseRefresh((value) => value + 1); refreshMemberships(); }}>Retry connection</button></section>
+          ) : memberships.length === 0 ? (
+            <section className="panel membership-panel"><div className="empty-icon"><Icon name="lock" size={22} /></div><span className="eyebrow">ACCOUNT CREATED · ACCESS NOT ASSIGNED</span><h2>Your institute workspace is not assigned yet</h2><p>This login is authenticated, but it does not have an institute membership or platform-owner role. No institute records are accessible to this account yet.</p><div className="membership-user"><span>Signed-in account</span><b>{user?.email}</b></div><button className="button button-soft" onClick={() => refreshMemberships()}>Check access again <Icon name="arrow" size={14} /></button><button className="membership-signout" onClick={async () => { try { await signOut(); } catch (error) { setAuthActionError(error.message || "Sign out failed."); } }}>Sign out</button></section>
+          ) : activeView === "shared.institute" ? (
+            <section className="panel database-panel">
+              <div className="database-panel-head"><div><span className="eyebrow">SUPABASE DATABASE</span><h2>Platform database status</h2><p>Connection, migration state and active memberships.</p></div><StatusPill tone={databaseStatus.connected ? "success" : "pending"}>{databaseStatus.connected ? "Connected" : "Setup pending"}</StatusPill></div>
+              <div className="database-status-row"><span className={"database-status-icon " + (databaseStatus.connected ? "database-ok" : "")}><Icon name={databaseStatus.connected ? "check" : "database"} size={20} /></span><div><b>{databaseStatus.connected ? "Supabase is responding" : "Schema migration is not confirmed"}</b><p>{databaseStatus.message}</p></div></div>
+              <div className="database-info-grid"><div><small>Authentication</small><b>{user?.email}</b><span>Supabase Auth session</span></div><div><small>Assigned roles</small><b>{[...roleCodes].join(", ") || "None"}</b><span>From institute_memberships</span></div><div><small>Database schema</small><b>{databaseStatus.connected ? "Health check passed" : "Pending migration"}</b><span>Supabase public schema</span></div></div>
+              <div className="database-next-step"><b>Next database action</b><p>Run the SQL file <code>supabase/schema.sql</code> in Supabase → SQL Editor. It creates the unified tables, role catalogue, profile trigger and Row Level Security policies. It does not create or assign the platform owner.</p><a href="https://github.com/iGurpeetSingh/Coaching-testpreparation/blob/main/supabase/schema.sql" target="_blank" rel="noreferrer">Open database schema in GitHub <Icon name="arrow" size={14} /></a></div>
+              <div className="database-controls"><button className="button button-primary" onClick={() => { setDatabaseRefresh((value) => value + 1); refreshMemberships(); }}>Refresh status <Icon name="arrow" size={14} /></button><span>Database migrations are applied manually in Supabase SQL Editor.</span></div>
+            </section>
+          ) : activeView === "overview" ? renderOverview() : activeView.endsWith(".overview") ? renderModuleLanding(activeView.split(".")[0]) : renderDetailPage()}
+          {authActionError && <div className="toast-message" role="alert"><Icon name="info" size={17} /><span>{authActionError}</span></div>}
+          <footer className="app-footer"><span>© {new Date().getFullYear()} ALIENS COMPANY</span><span>One platform · Three connected workspaces</span><button onClick={() => { setDatabaseRefresh((value) => value + 1); refreshMemberships(); }}>Platform status <Icon name="info" size={13} /></button></footer>
         </div>
       </main>
 
