@@ -744,7 +744,7 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $can_view_student_fees$
   select exists (
     select 1 from public.students s
     where s.id = _student_id
@@ -760,8 +760,7 @@ as $
         )
       )
   );
-$;
-
+$can_view_student_fees$;
 create or replace function public.can_access_enquiry(_enquiry_id uuid)
 returns boolean
 language sql
@@ -802,11 +801,9 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $health_check$
   select jsonb_build_object('ok', true, 'service', 'aliens-coaching-platform', 'database', 'connected');
-$;
-
-
+$health_check$;
 -- Prevent cross-institute foreign-key links even when a caller supplies a valid
 -- UUID belonging to a different institute. RLS and these checks work together.
 create or replace function public.assert_same_institute(_table_name text, _record_id uuid, _institute_id uuid)
@@ -814,7 +811,7 @@ returns void
 language plpgsql
 security definer
 set search_path = public
-as $
+as $assert_same_institute$
 declare
   parent_institute uuid;
 begin
@@ -831,14 +828,13 @@ begin
       using errcode = '23514';
   end if;
 end;
-$;
-
+$assert_same_institute$;
 create or replace function public.validate_institute_relationships()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $validate_institute_relationships$
 begin
   case tg_table_name
     when 'subjects' then
@@ -1045,12 +1041,11 @@ begin
 
   return new;
 end;
-$;
-
+$validate_institute_relationships$;
 revoke all on function public.assert_same_institute(text, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.validate_institute_relationships() from public, anon, authenticated;
 
-do $
+do $trigger_setup$
 declare
   table_name text;
 begin
@@ -1071,7 +1066,7 @@ begin
     );
   end loop;
 end;
-$;
+$trigger_setup$;
 
 revoke all on function public.is_platform_owner() from public;
 revoke all on function public.has_institute_role(uuid, text[]) from public;
@@ -1127,13 +1122,12 @@ create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
 set search_path = public
-as $
+as $set_updated_at$
 begin
   new.updated_at = now();
   return new;
 end;
-$;
-
+$set_updated_at$;
 revoke all on function public.set_updated_at() from public, anon, authenticated;
 
 do $$
