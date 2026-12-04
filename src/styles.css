@@ -452,3 +452,52 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
   .auth-brand { margin-bottom: 25px; }
   .auth-card h1 { font-size: 24px; }
 }
+
+
+/* Supabase connection, account status and workspace authorization */
+.status-success { border-color: #d9eee4; color: #4d8a70; background: #f3faf6; }
+.status-success i { background: #64aa89; }
+.account-chip-auth { gap: 9px; }
+.signout-button { padding: 6px 8px; border: 1px solid #eee8f5; border-radius: 7px; color: #857795; background: #fff; font-size: 8px; font-weight: 700; }
+.signout-button:hover { color: #7553a9; border-color: #d8c9eb; background: #faf7fd; }
+.inline-setup-alert { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; margin-bottom: 14px; border: 1px solid #eee5f5; border-radius: 10px; color: #8f7ba9; background: #faf7fd; font-size: 9px; line-height: 1.55; }
+.inline-setup-alert svg { flex: 0 0 auto; }
+.membership-panel { min-height: 370px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 36px 22px; text-align: center; }
+.membership-panel h2 { margin: 14px 0 7px; color: #473d55; font: 800 20px 'Manrope', sans-serif; }
+.membership-panel > p { max-width: 500px; margin: 4px 0; color: #978ea3; font-size: 10px; line-height: 1.7; }
+.membership-panel code { padding: 2px 5px; border-radius: 4px; color: #7654a8; background: #f3eef9; font-size: 9px; }
+.membership-panel .button { margin-top: 15px; }
+.membership-user { width: min(100%, 330px); display: flex; flex-direction: column; gap: 5px; padding: 12px 15px; margin-top: 13px; border: 1px solid #eee8f5; border-radius: 10px; background: #fcfaff; }
+.membership-user span { color: #a69cb2; font-size: 8px; }
+.membership-user b { color: #695b7b; font-size: 10px; font-weight: 700; }
+.membership-signout { margin-top: 12px; padding: 5px 8px; border: 0; color: #9a8ca8; background: transparent; font-size: 9px; }
+.database-panel { padding: 22px; }
+.database-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; padding-bottom: 17px; border-bottom: 1px solid #f0ebf5; }
+.database-panel-head h2 { margin: 5px 0 4px; color: #463c54; font: 800 17px 'Manrope', sans-serif; }
+.database-panel-head p { margin: 0; color: #9b92a6; font-size: 9px; }
+.database-status-row { display: flex; align-items: center; gap: 12px; padding: 19px 0; }
+.database-status-icon { width: 40px; height: 40px; flex: 0 0 40px; display: grid; place-items: center; border-radius: 12px; color: #9a82b6; background: #f3eef9; }
+.database-status-icon.database-ok { color: #509579; background: #edf7f1; }
+.database-status-row b { display: block; margin-bottom: 4px; color: #594f65; font: 700 11px 'Manrope', sans-serif; }
+.database-status-row p { margin: 0; color: #9b92a6; font-size: 9px; line-height: 1.6; }
+.database-info-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.database-info-grid > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 13px; border: 1px solid #eee8f5; border-radius: 10px; background: #fcfaff; }
+.database-info-grid small { color: #a59bad; font-size: 8px; }
+.database-info-grid b { overflow-wrap: anywhere; color: #645873; font-size: 9px; line-height: 1.5; }
+.database-info-grid span { color: #b0a7ba; font-size: 8px; }
+.database-next-step { padding: 16px; margin-top: 15px; border: 1px solid #e9e1f2; border-radius: 11px; background: #faf7fd; }
+.database-next-step > b { color: #594a6b; font: 700 10px 'Manrope', sans-serif; }
+.database-next-step p { margin: 7px 0 9px; color: #91879d; font-size: 9px; line-height: 1.7; }
+.database-next-step code { padding: 2px 5px; border-radius: 4px; color: #7555a7; background: #eee7f7; font-size: 9px; }
+.database-next-step a { display: inline-flex; align-items: center; gap: 6px; color: #805eb0; font-size: 9px; font-weight: 700; text-decoration: none; }
+.database-next-step a:hover { color: #62428f; text-decoration: underline; }
+.database-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 15px; }
+.database-controls > span { color: #a69cad; font-size: 8px; text-align: right; }
+@media (max-width: 680px) {
+  .account-chip-auth .signout-button { font-size: 7px; padding: 5px 6px; }
+  .database-panel { padding: 15px 12px; }
+  .database-panel-head h2 { font-size: 15px; }
+  .database-info-grid { grid-template-columns: 1fr; }
+  .database-controls { align-items: flex-start; flex-direction: column; }
+  .database-controls > span { text-align: left; }
+}
