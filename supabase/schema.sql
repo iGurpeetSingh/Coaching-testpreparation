@@ -802,9 +802,201 @@ language sql
 stable
 security definer
 set search_path = public
-as $$
+as $
   select jsonb_build_object('ok', true, 'service', 'aliens-coaching-platform', 'database', 'connected');
-$$;
+$;
+
+
+-- Prevent cross-institute foreign-key links even when a caller supplies a valid
+-- UUID belonging to a different institute. RLS and these checks work together.
+create or replace function public.assert_same_institute(_table_name text, _record_id uuid, _institute_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  parent_institute uuid;
+begin
+  if _record_id is null then
+    return;
+  end if;
+
+  execute format('select institute_id from public.%I where id = $1', _table_name)
+    into parent_institute
+    using _record_id;
+
+  if parent_institute is null or parent_institute <> _institute_id then
+    raise exception 'Linked record must belong to the same institute.'
+      using errcode = '23514';
+  end if;
+end;
+$;
+
+create or replace function public.validate_institute_relationships()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+begin
+  case tg_table_name
+    when 'subjects' then
+      perform public.assert_same_institute('courses', new.course_id, new.institute_id);
+    when 'chapters' then
+      perform public.assert_same_institute('subjects', new.subject_id, new.institute_id);
+    when 'batches' then
+      perform public.assert_same_institute('courses', new.course_id, new.institute_id);
+    when 'lead_sources' then
+      null;
+    when 'enquiries' then
+      perform public.assert_same_institute('courses', new.interested_course_id, new.institute_id);
+      perform public.assert_same_institute('lead_sources', new.source_id, new.institute_id);
+    when 'followups' then
+      perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
+    when 'counselling_sessions' then
+      perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
+    when 'demo_sessions' then
+      perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
+      perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
+    when 'applications' then
+      perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
+      perform public.assert_same_institute('courses', new.course_id, new.institute_id);
+    when 'students' then
+      perform public.assert_same_institute('enquiries', new.admission_enquiry_id, new.institute_id);
+      if new.user_id is not null and not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.user_id and m.institute_id = new.institute_id
+          and m.role_code = 'student' and m.membership_status = 'active'
+      ) then
+        raise exception 'Student account must have an active student membership in this institute.'
+          using errcode = '23514';
+      end if;
+    when 'teachers' then
+      if not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.user_id and m.institute_id = new.institute_id
+          and m.role_code = 'teacher' and m.membership_status = 'active'
+      ) then
+        raise exception 'Teacher account must have an active teacher membership in this institute.'
+          using errcode = '23514';
+      end if;
+    when 'guardians' then
+      if new.user_id is not null and not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.user_id and m.institute_id = new.institute_id
+          and m.role_code = 'parent' and m.membership_status = 'active'
+      ) then
+        raise exception 'Guardian account must have an active parent membership in this institute.'
+          using errcode = '23514';
+      end if;
+    when 'guardian_links' then
+      perform public.assert_same_institute('guardians', new.guardian_id, new.institute_id);
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'consent_records' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+      perform public.assert_same_institute('guardians', new.guardian_id, new.institute_id);
+    when 'batch_teachers' then
+      perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
+      if not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.teacher_user_id and m.institute_id = new.institute_id
+          and m.role_code = 'teacher' and m.membership_status = 'active'
+      ) then
+        raise exception 'Batch teacher must have an active teacher membership in this institute.'
+          using errcode = '23514';
+      end if;
+    when 'batch_students' then
+      perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'lessons' then
+      perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
+      perform public.assert_same_institute('subjects', new.subject_id, new.institute_id);
+    when 'attendance' then
+      perform public.assert_same_institute('lessons', new.lesson_id, new.institute_id);
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'homework' then
+      perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
+      perform public.assert_same_institute('lessons', new.lesson_id, new.institute_id);
+    when 'homework_submissions' then
+      perform public.assert_same_institute('homework', new.homework_id, new.institute_id);
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'learning_goals' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'doubts' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+      perform public.assert_same_institute('subjects', new.subject_id, new.institute_id);
+      perform public.assert_same_institute('chapters', new.chapter_id, new.institute_id);
+    when 'doubt_answers' then
+      perform public.assert_same_institute('doubts', new.doubt_id, new.institute_id);
+    when 'ai_conversations' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'ai_messages' then
+      perform public.assert_same_institute('ai_conversations', new.conversation_id, new.institute_id);
+    when 'study_folders' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'saved_explanations' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+      perform public.assert_same_institute('study_folders', new.folder_id, new.institute_id);
+      perform public.assert_same_institute('doubts', new.doubt_id, new.institute_id);
+    when 'flashcards' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+      perform public.assert_same_institute('study_folders', new.folder_id, new.institute_id);
+    when 'review_history' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'community_contributions' then
+      perform public.assert_same_institute('doubts', new.doubt_id, new.institute_id);
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+    when 'conversation_members' then
+      perform public.assert_same_institute('conversations', new.conversation_id, new.institute_id);
+      if not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.user_id and m.institute_id = new.institute_id
+          and m.membership_status = 'active'
+      ) and not public.is_platform_owner() then
+        raise exception 'Conversation member must have an active membership in this institute.'
+          using errcode = '23514';
+      end if;
+    when 'messages' then
+      perform public.assert_same_institute('conversations', new.conversation_id, new.institute_id);
+    when 'invoices' then
+      perform public.assert_same_institute('students', new.student_id, new.institute_id);
+      perform public.assert_same_institute('fee_plans', new.fee_plan_id, new.institute_id);
+    when 'payments' then
+      perform public.assert_same_institute('invoices', new.invoice_id, new.institute_id);
+    else
+      null;
+  end case;
+
+  return new;
+end;
+$;
+
+revoke all on function public.assert_same_institute(text, uuid, uuid) from public, anon, authenticated;
+revoke all on function public.validate_institute_relationships() from public, anon, authenticated;
+
+do $
+declare
+  table_name text;
+begin
+  foreach table_name in array array[
+    'subjects','chapters','batches','enquiries','followups','counselling_sessions',
+    'demo_sessions','applications','teachers','students','guardians','guardian_links',
+    'consent_records','batch_teachers','batch_students','lessons','attendance',
+    'homework','homework_submissions','learning_goals','doubts','doubt_answers',
+    'ai_conversations','ai_messages','study_folders','saved_explanations','flashcards',
+    'review_history','community_contributions','conversation_members','messages',
+    'invoices','payments'
+  ]
+  loop
+    execute format('drop trigger if exists validate_institute_links on public.%I', table_name);
+    execute format(
+      'create trigger validate_institute_links before insert or update on public.%I for each row execute procedure public.validate_institute_relationships()',
+      table_name
+    );
+  end loop;
+end;
+$;
 
 revoke all on function public.is_platform_owner() from public;
 revoke all on function public.has_institute_role(uuid, text[]) from public;
