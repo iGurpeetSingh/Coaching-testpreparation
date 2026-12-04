@@ -57,6 +57,9 @@ export function AuthProvider({ children }) {
     });
 
     if (error) throw error;
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new Error('An account with this email may already exist. Please sign in instead.');
+    }
 
     // This first phase is deliberately create-account -> sign-in.
     // Do not leave the user logged in automatically after registration,
