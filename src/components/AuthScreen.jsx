@@ -1,6 +1,33 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 
+function getFriendlyAuthError(submitError) {
+  const code = String(submitError?.code || '').toLowerCase();
+  const message = String(submitError?.message || '');
+  const normalizedMessage = message.toLowerCase();
+
+  if (
+    code === 'over_email_send_rate_limit' ||
+    normalizedMessage.includes('email rate limit exceeded')
+  ) {
+    return 'Supabase has reached its built-in email limit (2 emails per hour for the whole project). This is not a password problem. Do not keep retrying. First check Supabase → Authentication → Users to see whether this email is already listed. For a quick development test, turn off Confirm email in Supabase. Before real users sign up, configure Custom SMTP and turn email confirmation back on.';
+  }
+
+  if (code === 'email_address_not_authorized' || normalizedMessage.includes('email address not authorized')) {
+    return 'Supabase’s built-in email service only sends to project team addresses. Configure Custom SMTP in Supabase Authentication settings to send confirmation emails to other addresses.';
+  }
+
+  if (code === 'user_already_exists' || normalizedMessage.includes('user already registered')) {
+    return 'An account with this email already exists. Switch to Sign in and use the same email and password.';
+  }
+
+  if (submitError?.status === 429) {
+    return 'Too many authentication requests were made. Stop retrying and try again after the limit resets.';
+  }
+
+  return message || 'Account action failed. Please try again.';
+}
+
 export default function AuthScreen({ configurationMissing = false }) {
   const { signIn, signUp } = useAuth();
   const [mode, setMode] = useState('signin');
@@ -43,7 +70,7 @@ export default function AuthScreen({ configurationMissing = false }) {
         // AuthContext updates the session; App then shows the login-success screen.
       }
     } catch (submitError) {
-      setError(submitError?.message || 'Account action failed. Please try again.');
+      setError(getFriendlyAuthError(submitError));
     } finally {
       setBusy(false);
     }
