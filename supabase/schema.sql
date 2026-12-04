@@ -852,16 +852,59 @@ begin
     when 'enquiries' then
       perform public.assert_same_institute('courses', new.interested_course_id, new.institute_id);
       perform public.assert_same_institute('lead_sources', new.source_id, new.institute_id);
+      if new.assigned_to is not null and not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.assigned_to and m.institute_id = new.institute_id
+          and m.role_code in ('counsellor','admission_manager','institute_admin')
+          and m.membership_status = 'active'
+      ) then
+        raise exception 'Lead assignee must have an active admissions membership in this institute.'
+          using errcode = '23514';
+      end if;
     when 'followups' then
       perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
+      if new.assigned_to is not null and not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.assigned_to and m.institute_id = new.institute_id
+          and m.role_code in ('counsellor','admission_manager','institute_admin')
+          and m.membership_status = 'active'
+      ) then
+        raise exception 'Follow-up assignee must have an active admissions membership in this institute.'
+          using errcode = '23514';
+      end if;
     when 'counselling_sessions' then
       perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
+      if new.counsellor_id is not null and not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.counsellor_id and m.institute_id = new.institute_id
+          and m.role_code in ('counsellor','admission_manager','institute_admin')
+          and m.membership_status = 'active'
+      ) then
+        raise exception 'Counsellor must have an active admissions membership in this institute.'
+          using errcode = '23514';
+      end if;
     when 'demo_sessions' then
       perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
       perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
+      if new.teacher_id is not null and not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.teacher_id and m.institute_id = new.institute_id
+          and m.role_code = 'teacher' and m.membership_status = 'active'
+      ) then
+        raise exception 'Demo teacher must have an active teacher membership in this institute.'
+          using errcode = '23514';
+      end if;
     when 'applications' then
       perform public.assert_same_institute('enquiries', new.enquiry_id, new.institute_id);
       perform public.assert_same_institute('courses', new.course_id, new.institute_id);
+      if new.reviewed_by is not null and not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.reviewed_by and m.institute_id = new.institute_id
+          and m.role_code in ('institute_admin','admission_manager') and m.membership_status = 'active'
+      ) then
+        raise exception 'Application reviewer must have an active admissions management role in this institute.'
+          using errcode = '23514';
+      end if;
     when 'students' then
       perform public.assert_same_institute('enquiries', new.admission_enquiry_id, new.institute_id);
       if new.user_id is not null and not exists (
@@ -912,12 +955,28 @@ begin
     when 'lessons' then
       perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
       perform public.assert_same_institute('subjects', new.subject_id, new.institute_id);
+      if not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.teacher_id and m.institute_id = new.institute_id
+          and m.role_code = 'teacher' and m.membership_status = 'active'
+      ) then
+        raise exception 'Lesson teacher must have an active teacher membership in this institute.'
+          using errcode = '23514';
+      end if;
     when 'attendance' then
       perform public.assert_same_institute('lessons', new.lesson_id, new.institute_id);
       perform public.assert_same_institute('students', new.student_id, new.institute_id);
     when 'homework' then
       perform public.assert_same_institute('batches', new.batch_id, new.institute_id);
       perform public.assert_same_institute('lessons', new.lesson_id, new.institute_id);
+      if not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.teacher_id and m.institute_id = new.institute_id
+          and m.role_code = 'teacher' and m.membership_status = 'active'
+      ) then
+        raise exception 'Homework teacher must have an active teacher membership in this institute.'
+          using errcode = '23514';
+      end if;
     when 'homework_submissions' then
       perform public.assert_same_institute('homework', new.homework_id, new.institute_id);
       perform public.assert_same_institute('students', new.student_id, new.institute_id);
@@ -947,6 +1006,14 @@ begin
     when 'community_contributions' then
       perform public.assert_same_institute('doubts', new.doubt_id, new.institute_id);
       perform public.assert_same_institute('students', new.student_id, new.institute_id);
+      if not exists (
+        select 1 from public.doubts d
+        where d.id = new.doubt_id and d.institute_id = new.institute_id
+          and d.visibility = 'institute_community'
+      ) then
+        raise exception 'Community contributions can only be attached to community-visible doubts.'
+          using errcode = '23514';
+      end if;
     when 'conversation_members' then
       perform public.assert_same_institute('conversations', new.conversation_id, new.institute_id);
       if not exists (
@@ -959,6 +1026,14 @@ begin
       end if;
     when 'messages' then
       perform public.assert_same_institute('conversations', new.conversation_id, new.institute_id);
+      if not exists (
+        select 1 from public.institute_memberships m
+        where m.user_id = new.sender_id and m.institute_id = new.institute_id
+          and m.membership_status = 'active'
+      ) and not public.is_platform_owner() then
+        raise exception 'Message sender must have an active membership in this institute.'
+          using errcode = '23514';
+      end if;
     when 'invoices' then
       perform public.assert_same_institute('students', new.student_id, new.institute_id);
       perform public.assert_same_institute('fee_plans', new.fee_plan_id, new.institute_id);
@@ -1499,7 +1574,10 @@ create policy contributions_read_authorized on public.community_contributions fo
   );
 drop policy if exists contributions_student_insert on public.community_contributions;
 create policy contributions_student_insert on public.community_contributions for insert to authenticated
-  with check (exists (select 1 from public.students s where s.id = student_id and s.user_id = auth.uid()));
+  with check (
+    exists (select 1 from public.students s where s.id = student_id and s.user_id = auth.uid() and s.institute_id = institute_id)
+    and exists (select 1 from public.doubts d where d.id = doubt_id and d.institute_id = institute_id and d.visibility = 'institute_community')
+  );
 drop policy if exists contributions_moderator_update on public.community_contributions;
 create policy contributions_moderator_update on public.community_contributions for update to authenticated
   using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','teacher']))
