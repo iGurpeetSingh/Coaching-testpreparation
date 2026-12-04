@@ -738,6 +738,30 @@ as $$
   );
 $$;
 
+create or replace function public.can_view_student_fees(_student_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.students s
+    where s.id = _student_id
+      and (
+        public.has_institute_role(s.institute_id, array['platform_owner','institute_admin'])
+        or s.user_id = auth.uid()
+        or exists (
+          select 1 from public.guardian_links gl
+          join public.guardians g on g.id = gl.guardian_id
+          where gl.student_id = s.id
+            and g.user_id = auth.uid()
+            and gl.can_view_fees = true
+        )
+      )
+  );
+$;
+
 create or replace function public.can_access_enquiry(_enquiry_id uuid)
 returns boolean
 language sql
@@ -786,12 +810,14 @@ revoke all on function public.is_platform_owner() from public;
 revoke all on function public.has_institute_role(uuid, text[]) from public;
 revoke all on function public.can_access_student(uuid) from public;
 revoke all on function public.can_access_enquiry(uuid) from public;
+revoke all on function public.can_view_student_fees(uuid) from public;
 revoke all on function public.can_access_conversation(uuid) from public;
 revoke all on function public.health_check() from public;
 grant execute on function public.is_platform_owner() to authenticated;
 grant execute on function public.has_institute_role(uuid, text[]) to authenticated;
 grant execute on function public.can_access_student(uuid) to authenticated;
 grant execute on function public.can_access_enquiry(uuid) to authenticated;
+grant execute on function public.can_view_student_fees(uuid) to authenticated;
 grant execute on function public.can_access_conversation(uuid) to authenticated;
 grant execute on function public.health_check() to anon, authenticated;
 
@@ -974,7 +1000,7 @@ do $$
 declare
   table_name text;
 begin
-  foreach table_name in array array['courses','subjects','chapters','batches','lead_sources','fee_plans']
+  foreach table_name in array array['courses','subjects','chapters','batches']
   loop
     execute format('drop policy if exists institute_member_read on public.%I', table_name);
     execute format('create policy institute_member_read on public.%I for select to authenticated using (public.has_institute_role(institute_id, null))', table_name);
@@ -986,6 +1012,24 @@ begin
   end loop;
 end;
 $$;
+
+-- Lead sources can be read by institute members and maintained by admissions managers.
+drop policy if exists lead_sources_member_read on public.lead_sources;
+create policy lead_sources_member_read on public.lead_sources for select to authenticated
+  using (public.has_institute_role(institute_id, null));
+drop policy if exists lead_sources_admissions_write on public.lead_sources;
+create policy lead_sources_admissions_write on public.lead_sources for all to authenticated
+  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']))
+  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']));
+
+-- Fee plans are visible to institute members; only admins maintain them.
+drop policy if exists fee_plans_member_read on public.fee_plans;
+create policy fee_plans_member_read on public.fee_plans for select to authenticated
+  using (public.has_institute_role(institute_id, null));
+drop policy if exists fee_plans_admin_write on public.fee_plans;
+create policy fee_plans_admin_write on public.fee_plans for all to authenticated
+  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin']))
+  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin']));
 
 -- AdmitCRM
 drop policy if exists enquiries_read_assigned on public.enquiries;
@@ -1024,24 +1068,24 @@ create policy counselling_read on public.counselling_sessions for select to auth
   using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or counsellor_id = auth.uid());
 drop policy if exists counselling_write on public.counselling_sessions;
 create policy counselling_write on public.counselling_sessions for all to authenticated
-  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or counsellor_id = auth.uid())
-  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager','counsellor']));
+  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or (counsellor_id = auth.uid() and public.has_institute_role(institute_id, array['counsellor'])))
+  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or (counsellor_id = auth.uid() and public.has_institute_role(institute_id, array['counsellor'])));
 
 drop policy if exists demos_read on public.demo_sessions;
 create policy demos_read on public.demo_sessions for select to authenticated
-  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager','teacher']) or teacher_id = auth.uid());
+  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or (teacher_id = auth.uid() and public.has_institute_role(institute_id, array['teacher'])));
 drop policy if exists demos_write on public.demo_sessions;
 create policy demos_write on public.demo_sessions for all to authenticated
-  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager','teacher']))
-  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager','teacher']));
+  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or (teacher_id = auth.uid() and public.has_institute_role(institute_id, array['teacher'])))
+  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or (teacher_id = auth.uid() and public.has_institute_role(institute_id, array['teacher'])));
 
 drop policy if exists applications_read on public.applications;
 create policy applications_read on public.applications for select to authenticated
-  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']));
+  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or public.can_access_enquiry(enquiry_id));
 drop policy if exists applications_write on public.applications;
 create policy applications_write on public.applications for all to authenticated
-  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']))
-  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']));
+  using (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or public.can_access_enquiry(enquiry_id))
+  with check (public.has_institute_role(institute_id, array['platform_owner','institute_admin','admission_manager']) or public.can_access_enquiry(enquiry_id));
 
 -- TutorDesk: student can read their own row; admin and assigned teacher can read/manage it.
 drop policy if exists students_read_authorized on public.students;
@@ -1113,7 +1157,7 @@ create policy batch_students_admin_write on public.batch_students for all to aut
 drop policy if exists lessons_read_authorized on public.lessons;
 create policy lessons_read_authorized on public.lessons for select to authenticated
   using (
-    teacher_id = auth.uid()
+    (teacher_id = auth.uid() and public.has_institute_role(institute_id, array['teacher']))
     or public.has_institute_role(institute_id, array['platform_owner','institute_admin'])
     or exists (
       select 1 from public.batch_students bs
@@ -1123,7 +1167,7 @@ create policy lessons_read_authorized on public.lessons for select to authentica
   );
 drop policy if exists lessons_teacher_write on public.lessons;
 create policy lessons_teacher_write on public.lessons for all to authenticated
-  using (teacher_id = auth.uid() or public.has_institute_role(institute_id, array['platform_owner','institute_admin']))
+  using ((teacher_id = auth.uid() and public.has_institute_role(institute_id, array['teacher'])) or public.has_institute_role(institute_id, array['platform_owner','institute_admin']))
   with check (
     public.has_institute_role(institute_id, array['platform_owner','institute_admin'])
     or (teacher_id = auth.uid() and public.has_institute_role(institute_id, array['teacher']))
@@ -1206,9 +1250,17 @@ drop policy if exists doubt_answers_write_authorized on public.doubt_answers;
 create policy doubt_answers_write_authorized on public.doubt_answers for insert to authenticated
   with check (
     responder_id = auth.uid()
-    and (
-      responder_type = 'student'
-      or public.has_institute_role(institute_id, array['platform_owner','institute_admin','teacher'])
+    and exists (
+      select 1 from public.doubts d
+      where d.id = doubt_id
+        and d.institute_id = institute_id
+        and (
+          (responder_type = 'student' and exists (
+            select 1 from public.students s where s.id = d.student_id and s.user_id = auth.uid()
+          ))
+          or (responder_type = 'teacher' and public.can_access_student(d.student_id)
+            and public.has_institute_role(institute_id, array['teacher']))
+        )
     )
   );
 
@@ -1273,13 +1325,9 @@ create policy conversation_members_read on public.conversation_members for selec
 drop policy if exists conversation_members_add on public.conversation_members;
 create policy conversation_members_add on public.conversation_members for insert to authenticated
   with check (
-    user_id = auth.uid()
-    or exists (select 1 from public.conversations c where c.id = conversation_id and c.created_by = auth.uid())
+    exists (select 1 from public.conversations c where c.id = conversation_id and c.institute_id = institute_id and c.created_by = auth.uid())
     or public.has_institute_role(institute_id, array['platform_owner','institute_admin'])
   );
-drop policy if exists conversation_members_update_self on public.conversation_members;
-create policy conversation_members_update_self on public.conversation_members for update to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 drop policy if exists messages_read_members on public.messages;
 create policy messages_read_members on public.messages for select to authenticated
@@ -1299,10 +1347,7 @@ create policy notifications_update_own on public.notifications for update to aut
 -- Billing is restricted to administration/finance actors; students/parents only see their own invoices.
 drop policy if exists invoices_read_owner_or_student on public.invoices;
 create policy invoices_read_owner_or_student on public.invoices for select to authenticated
-  using (
-    public.has_institute_role(institute_id, array['platform_owner','institute_admin'])
-    or public.can_access_student(student_id)
-  );
+  using (public.can_view_student_fees(student_id));
 drop policy if exists invoices_admin_write on public.invoices;
 create policy invoices_admin_write on public.invoices for all to authenticated
   using (public.has_institute_role(institute_id, array['platform_owner','institute_admin']))
@@ -1312,7 +1357,7 @@ drop policy if exists payments_read_owner_or_student on public.payments;
 create policy payments_read_owner_or_student on public.payments for select to authenticated
   using (
     public.has_institute_role(institute_id, array['platform_owner','institute_admin'])
-    or exists (select 1 from public.invoices i where i.id = invoice_id and public.can_access_student(i.student_id))
+    or exists (select 1 from public.invoices i where i.id = invoice_id and public.can_view_student_fees(i.student_id))
   );
 drop policy if exists payments_admin_write on public.payments;
 create policy payments_admin_write on public.payments for all to authenticated
@@ -1346,7 +1391,19 @@ create policy audit_logs_insert_actor on public.audit_logs for insert to authent
 
 grant usage on schema public to anon, authenticated;
 grant select on public.roles, public.permissions, public.role_permissions to authenticated;
-grant select, insert, update, delete on all tables in schema public to authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.institutes, public.institute_memberships,
+  public.courses, public.subjects, public.chapters, public.batches,
+  public.lead_sources, public.enquiries, public.followups, public.counselling_sessions,
+  public.demo_sessions, public.applications,
+  public.teachers, public.students, public.guardians, public.guardian_links, public.consent_records,
+  public.batch_teachers, public.batch_students, public.lessons, public.attendance,
+  public.homework, public.homework_submissions, public.learning_goals,
+  public.doubts, public.doubt_answers, public.ai_conversations, public.ai_messages,
+  public.study_folders, public.saved_explanations, public.flashcards, public.review_history,
+  public.community_contributions, public.conversations, public.conversation_members, public.messages,
+  public.notifications, public.fee_plans, public.invoices, public.payments, public.file_metadata, public.audit_logs
+to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on function public.health_check() to anon, authenticated;
 
