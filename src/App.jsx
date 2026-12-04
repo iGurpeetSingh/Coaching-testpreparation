@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import DatabaseGate from "./components/DatabaseGate.jsx";
 import EnquiriesPanel from "./components/EnquiriesPanel.jsx";
+import DataWorkspacePanel from "./components/DataWorkspacePanel.jsx";
+import AdmissionsReports from "./components/AdmissionsReports.jsx";
 import AuthScreen from "./components/AuthScreen.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 
@@ -223,7 +225,7 @@ function Dashboard({ user, membership }) {
   }
 
   function showSetupNotice(message) {
-    setToast(message || "Database and service connections are not configured yet. Nothing has been saved.");
+    setToast(message || "This action is not connected yet. Your existing database records remain saved; no change was made.");
     setNotificationsOpen(false);
   }
 
@@ -372,7 +374,7 @@ function Dashboard({ user, membership }) {
 
         {moduleKey === "admitcrm" && (
           <section className="panel journey-panel">
-            <div className="panel-heading"><div><span className="eyebrow">LEAD JOURNEY</span><h3>Admission pipeline</h3><p>Keep every prospect moving through a clear process.</p></div><StatusPill tone="pending">Awaiting data</StatusPill></div>
+            <div className="panel-heading"><div><span className="eyebrow">LEAD JOURNEY</span><h3>Admission pipeline</h3><p>Keep every prospect moving through a clear process.</p></div><StatusPill tone="success">Database connected</StatusPill></div>
             <div className="pipeline-flow">{view.stages.map((stage, i) => <div className="pipeline-stage" key={stage}><span>{String(i + 1).padStart(2, "0")}</span><b>{stage}</b>{i < view.stages.length - 1 && <Icon name="chevron" size={15} />}</div>)}</div>
             <EmptyState icon={view.emptyIcon} title={view.emptyTitle} description={view.emptyText} actionLabel={view.action} onAction={() => showSetupNotice()} />
           </section>
@@ -465,17 +467,56 @@ function Dashboard({ user, membership }) {
           <StatusPill tone="pending">{isDoubt ? "Service pending" : "Setup pending"}</StatusPill>
         </section>
         <div className="detail-toolbar">
-          <div><h2>{meta.title}</h2><p>Records will be shown here once the platform services are connected.</p></div>
-          <button className="button button-primary" onClick={() => showSetupNotice()}><Icon name="plus" size={15} />{actionLabels[activeView] || "Configure section"}</button>
+          <div><h2>{meta.title}</h2><p>{["admitcrm.leads","admitcrm.followups","admitcrm.sessions","admitcrm.applications","admitcrm.admissions","admitcrm.reports","tutordesk.students","tutordesk.fees","shared.institute"].includes(activeView) ? "Live institute records are managed below." : "This section requires additional service or role setup."}</p></div>
+          {activeView === "admitcrm.leads" ? null : <button className="button button-soft" onClick={() => navigate("overview")}>Back to overview</button>}
         </div>
         {activeView === "admitcrm.leads" ? (
           <EnquiriesPanel instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "admitcrm.followups" ? (
+          <DataWorkspacePanel type="followups" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "admitcrm.sessions" ? (
+          <>
+            <DataWorkspacePanel type="counselling" instituteId={membership.institute_id} userId={user.id} />
+            <DataWorkspacePanel type="demos" instituteId={membership.institute_id} userId={user.id} />
+          </>
+        ) : activeView === "admitcrm.applications" ? (
+          <DataWorkspacePanel type="applications" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "admitcrm.admissions" ? (
+          <DataWorkspacePanel type="admissions" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "admitcrm.reports" ? (
+          <AdmissionsReports instituteId={membership.institute_id} />
+        ) : activeView === "tutordesk.students" ? (
+          <DataWorkspacePanel type="students" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "tutordesk.schedule" || activeView === "tutordesk.lessons" ? (
+          <DataWorkspacePanel type="lessons" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "tutordesk.homework" ? (
+          <DataWorkspacePanel type="homework" instituteId={membership.institute_id} userId={user.id} />
+        ) : activeView === "tutordesk.fees" ? (
+          <>
+            <DataWorkspacePanel type="feePlans" instituteId={membership.institute_id} userId={user.id} />
+            <DataWorkspacePanel type="invoices" instituteId={membership.institute_id} userId={user.id} />
+          </>
+        ) : activeView === "shared.institute" ? (
+          <>
+            <DataWorkspacePanel type="courses" instituteId={membership.institute_id} userId={user.id} />
+            <DataWorkspacePanel type="batches" instituteId={membership.institute_id} userId={user.id} />
+          </>
+        ) : activeView.startsWith("doubtdesk.") ? (
+          <section className="panel detail-empty-panel">
+            <EmptyState
+              icon="brain"
+              title="Student account and AI service required"
+              description="DoubtDesk is not yet live for this institute admin account. A learner must have an active student profile and linked student login, and the server-side AI provider must be configured before questions can be sent or saved."
+            />
+          </section>
+        ) : activeView === "shared.notifications" ? (
+          <DataWorkspacePanel type="notifications" instituteId={membership.institute_id} userId={user.id} />
         ) : (
           <section className="panel detail-empty-panel">
             <EmptyState
               icon={iconName}
-              title={emptyTitles[activeView] || "This workspace is ready for setup"}
-              description="The database is connected. This module's data workflow is being connected next; no demo records are shown as real institute data."
+              title={emptyTitles[activeView] || "This workspace requires setup"}
+              description="This section is not connected to an operational workflow yet. No sample data is presented as real records."
               actionLabel="Return to overview"
               onAction={() => navigate("overview")}
             />
@@ -518,9 +559,9 @@ function Dashboard({ user, membership }) {
 
         <div className="sidebar-bottom">
           <div className="setup-mini-card">
-            <div className="setup-mini-top"><span className="setup-mini-icon"><Icon name="layers" size={16} /></span><StatusPill tone="pending">In setup</StatusPill></div>
-            <b>Platform foundation</b>
-            <p>Frontend workspace is ready for database configuration.</p>
+            <div className="setup-mini-top"><span className="setup-mini-icon"><Icon name="layers" size={16} /></span><StatusPill tone="success">Connected</StatusPill></div>
+            <b>Database connected</b>
+            <p>Live enquiry, student, admissions and academic records are connected. Some services still require setup.</p>
             <button onClick={() => navigate("shared.institute")}>View setup <Icon name="arrow" size={13} /></button>
           </div>
           <div className="sidebar-foot"><span className="sidebar-foot-mark">A</span><span>ALIENS COMPANY</span><span className="version-label">FOUNDATION</span></div>
@@ -554,7 +595,7 @@ function Dashboard({ user, membership }) {
         <div className="content-area">
           <div className="content-topline"><div className="breadcrumb-mobile">{currentPage.group} <span>/</span> {currentPage.title}</div><div className="preview-status"><span className="preview-dot" /> WORKSPACE LIVE <span className="preview-divider" /> DATABASE CONNECTED</div></div>
           {activeView === "overview" ? renderOverview() : activeView.endsWith(".overview") ? renderModuleLanding(activeView.split(".")[0]) : renderDetailPage()}
-          <footer className="app-footer"><span>© {new Date().getFullYear()} ALIENS COMPANY</span><span>One platform · Three connected workspaces</span><button onClick={() => showSetupNotice("The platform is in frontend foundation mode. Database and service setup will follow.")}>Platform status <Icon name="info" size={13} /></button></footer>
+          <footer className="app-footer"><span>© {new Date().getFullYear()} ALIENS COMPANY</span><span>One platform · Three connected workspaces</span><button onClick={() => showSetupNotice("Supabase is connected. Enquiries and selected institute records save live; Teacher accounts, AI and other workflows still need configuration.")}>Platform status <Icon name="info" size={13} /></button></footer>
         </div>
       </main>
 
