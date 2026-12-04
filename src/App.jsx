@@ -1,11 +1,11 @@
-import React from 'react';
+import { useState } from 'react';
 import AuthScreen from './components/AuthScreen.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 
 function AccountSuccess() {
   const { user, signOut } = useAuth();
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   async function handleSignOut() {
     setBusy(true);
