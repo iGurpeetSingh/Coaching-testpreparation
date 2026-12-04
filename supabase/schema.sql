@@ -1114,6 +1114,15 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- Backfill profiles for accounts that may have been created before this schema
+-- was applied, so a pre-existing Auth user is not left without a profile row.
+insert into public.profiles (id, full_name)
+select
+  u.id,
+  nullif(trim(coalesce(u.raw_user_meta_data ->> 'full_name', u.raw_user_meta_data ->> 'name', '')), '')
+from auth.users u
+on conflict (id) do nothing;
+
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
