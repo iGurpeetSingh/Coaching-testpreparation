@@ -43,6 +43,7 @@ export default function AuthScreen({ configurationMissing = false }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -70,7 +71,7 @@ export default function AuthScreen({ configurationMissing = false }) {
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const result = await signUp({ fullName, email, password });
+        const result = await signUp({ fullName, email, password, inviteCode });
         try {
           window.localStorage.setItem('aliens-account-created', 'true');
         } catch {
@@ -81,7 +82,11 @@ export default function AuthScreen({ configurationMissing = false }) {
           setPassword('');
           setConfirmPassword('');
           setFullName('');
-          setNotice('Supabase email confirmation is still ON. For this simple test flow, turn Confirm email OFF in Supabase and create the account again. Then the new account will open immediately.');
+          setNotice('Email confirmation is enabled. Verify this email, then sign in again in this same browser tab to complete the student invitation.');
+        } else if (result.inviteAccepted) {
+          setInviteCode('');
+          setNotice('Student account created and linked to the invited institute. Opening your learning workspace…');
+        }
         }
         // When confirmation is OFF, Supabase returns a session and App opens AccountSuccess.
       } else if (mode === 'forgot') {
@@ -167,6 +172,13 @@ export default function AuthScreen({ configurationMissing = false }) {
             <label>
               Full name
               <input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" required maxLength={100} />
+            </label>
+          )}
+          {isSignup && (
+            <label>
+              Student invitation code (optional)
+              <input value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} placeholder="Paste the code from your institute" autoComplete="one-time-code" />
+              <small className="auth-field-help">Enter this only if your institute has created a student invitation for you.</small>
             </label>
           )}
           {!isReset && (
