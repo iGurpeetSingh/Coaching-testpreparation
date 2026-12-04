@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 
 function getFriendlyAuthError(submitError) {
@@ -10,26 +10,26 @@ function getFriendlyAuthError(submitError) {
     code === 'over_email_send_rate_limit' ||
     normalizedMessage.includes('email rate limit exceeded')
   ) {
-    return 'Supabase has reached its built-in email limit (2 emails per hour for the whole project). This is not a password problem. Do not keep retrying. First check Supabase → Authentication → Users to see whether this email is already listed. For a quick development test, turn off Confirm email in Supabase. Before real users sign up, configure Custom SMTP and turn email confirmation back on.';
+    return 'Supabase email limit reached. For this test setup, turn Confirm email OFF in Supabase. Password reset emails still need a working SMTP sender.';
   }
 
   if (code === 'email_address_not_authorized' || normalizedMessage.includes('email address not authorized')) {
-    return 'Supabase’s built-in email service only sends to project team addresses. Configure Custom SMTP in Supabase Authentication settings to send confirmation emails to other addresses.';
+    return 'Supabase default email service cannot send to this address. Configure Gmail SMTP or another custom SMTP provider in Supabase.';
   }
 
   if (code === 'user_already_exists' || normalizedMessage.includes('user already registered')) {
-    return 'An account with this email already exists. Switch to Sign in and use the same email and password.';
+    return 'This Gmail account is already registered. Please sign in instead.';
   }
 
   if (submitError?.status === 429) {
-    return 'Too many authentication requests were made. Stop retrying and try again after the limit resets.';
+    return 'Too many requests. Please wait before trying again.';
   }
 
   return message || 'Account action failed. Please try again.';
 }
 
 export default function AuthScreen({ configurationMissing = false }) {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, resetPassword, updatePassword, passwordRecovery } = useAuth();
   const [mode, setMode] = useState('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -39,12 +39,22 @@ export default function AuthScreen({ configurationMissing = false }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (passwordRecovery) {
+      setMode('reset');
+      setPassword('');
+      setConfirmPassword('');
+      setNotice('');
+      setError('');
+    }
+  }, [passwordRecovery]);
+
   async function handleSubmit(event) {
     event.preventDefault();
     setNotice('');
     setError('');
 
-    if (mode === 'signup' && password !== confirmPassword) {
+    if ((mode === 'signup' || mode === 'reset') && password !== confirmPassword) {
       setError('Passwords do not match. Please check both fields.');
       return;
     }
@@ -53,18 +63,23 @@ export default function AuthScreen({ configurationMissing = false }) {
     try {
       if (mode === 'signup') {
         const result = await signUp({ fullName, email, password });
-
-        // Registration always returns to the sign-in screen.
-        // The user must explicitly log in as the next step.
-        setMode('signin');
+        if (result.requiresEmailVerification) {
+          setMode('signin');
+          setPassword('');
+          setConfirmPassword('');
+          setFullName('');
+          setNotice('Supabase email confirmation is still ON. For this simple test flow, turn Confirm email OFF in Supabase and create the account again. Then the new account will open immediately.');
+        }
+        // When confirmation is OFF, Supabase returns a session and App opens AccountSuccess.
+      } else if (mode === 'forgot') {
+        await resetPassword(email);
+        setNotice('If an account exists for this email, a password reset link has been sent. Open the email and follow the link to choose a new password.');
+      } else if (mode === 'reset') {
+        await updatePassword(password);
         setPassword('');
         setConfirmPassword('');
-        setFullName('');
-        setNotice(
-          result.requiresEmailVerification
-            ? 'Account created. Please verify your email using the link we sent, then sign in here.'
-            : 'Account created successfully. Now sign in with your email and password.'
-        );
+        setMode('signin');
+        setNotice('Password updated successfully. Sign in using your new password.');
       } else {
         await signIn(email, password);
         // AuthContext updates the session; App then shows the login-success screen.
@@ -99,10 +114,22 @@ export default function AuthScreen({ configurationMissing = false }) {
   }
 
   const isSignup = mode === 'signup';
-  const title = isSignup ? 'Create your account' : 'Welcome back';
+  const isForgot = mode === 'forgot';
+  const isReset = mode === 'reset';
+  const title = isSignup
+    ? 'Create your account'
+    : isForgot
+      ? 'Forgot password?'
+      : isReset
+        ? 'Create a new password'
+        : 'Welcome back';
   const subtitle = isSignup
-    ? 'Create your ALIENS account first. You will sign in separately after registration.'
-    : 'Sign in with the account you just created.';
+    ? 'Create your ALIENS account using your Gmail and a password.'
+    : isForgot
+      ? 'Enter your registered Gmail address. We will send a password reset link.'
+      : isReset
+        ? 'Choose a new password for your ALIENS account.'
+        : 'Sign in with your Gmail address and password.';
 
   return (
     <main className="auth-shell">
@@ -124,32 +151,53 @@ export default function AuthScreen({ configurationMissing = false }) {
               <input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" required maxLength={100} />
             </label>
           )}
-          <label>
-            Email address
-            <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" required />
-          </label>
-          <label>
-            Password
-            <input type="password" autoComplete={isSignup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? 'Create a password' : 'Enter your password'} minLength={8} required />
-          </label>
-          {isSignup && (
+          {!isReset && (
             <label>
-              Confirm password
-              <input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter the same password again" minLength={8} required />
+              Gmail address
+              <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@gmail.com" required />
             </label>
           )}
+          {!isForgot && (
+            <>
+              <label>
+                Password
+                <input type="password" autoComplete={isSignup || isReset ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup || isReset ? 'Create a password' : 'Enter your password'} minLength={8} required />
+              </label>
+              {(isSignup || isReset) && (
+                <label>
+                  Confirm password
+                  <input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter the same password again" minLength={8} required />
+                </label>
+              )}
+            </>
+          )}
+          {mode === 'signin' && (
+            <button type="button" className="auth-inline-link" onClick={() => changeMode('forgot')}>
+              Forgot password?
+            </button>
+          )}
           <button type="submit" className="auth-submit" disabled={busy}>
-            {busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}
+            {busy
+              ? 'Please wait…'
+              : isSignup
+                ? 'Create account'
+                : isForgot
+                  ? 'Send reset link'
+                  : isReset
+                    ? 'Update password'
+                    : 'Sign in'}
             {!busy && <span>→</span>}
           </button>
         </form>
 
         <div className="auth-switch">
           {isSignup
-            ? <>Already created an account? <button type="button" onClick={() => changeMode('signin')}>Sign in</button></>
-            : <>New here? <button type="button" onClick={() => changeMode('signup')}>Create account</button></>}
+            ? <>Already have an account? <button type="button" onClick={() => changeMode('signin')}>Sign in</button></>
+            : isForgot || isReset
+              ? <>Remembered your password? <button type="button" onClick={() => changeMode('signin')}>Back to sign in</button></>
+              : <>New here? <button type="button" onClick={() => changeMode('signup')}>Create account</button></>}
         </div>
-        <div className="auth-footnote">Create account · Verify email if prompted · Sign in</div>
+        <div className="auth-footnote">Create account · Sign in anytime · Reset password when needed</div>
       </section>
     </main>
   );
