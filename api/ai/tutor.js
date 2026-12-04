@@ -90,12 +90,19 @@ export default async function handler(req, res) {
 
     let lesson = null;
     if (lessonId) {
+      const batchRows = await restRequest(
+        supabaseUrl, serviceKey, 'batch_students', 'GET',
+        `student_id=eq.${encodeURIComponent(student.id)}&institute_id=eq.${encodeURIComponent(student.institute_id)}&status=eq.active&select=batch_id`
+      );
+      const allowedBatchIds = (batchRows || []).map((row) => row.batch_id);
       const lessonRows = await restRequest(
         supabaseUrl, serviceKey, 'lessons', 'GET',
-        `id=eq.${encodeURIComponent(lessonId)}&institute_id=eq.${encodeURIComponent(student.institute_id)}&is_published=eq.true&select=id,title,description,content_markdown&limit=1`
+        `id=eq.${encodeURIComponent(lessonId)}&institute_id=eq.${encodeURIComponent(student.institute_id)}&is_published=eq.true&select=id,title,description,content_markdown,batch_id&limit=1`
       );
       lesson = Array.isArray(lessonRows) ? lessonRows[0] : null;
-      if (!lesson) return json(res, 404, { error: 'The selected lesson is not published or is not part of this institute.' });
+      if (!lesson || !allowedBatchIds.includes(lesson.batch_id)) {
+        return json(res, 404, { error: 'The selected lesson is not published to one of your active batches.' });
+      }
     }
 
     const modeInstructions = {
