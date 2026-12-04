@@ -115,7 +115,6 @@ set search_path = public, auth
 as $activate_self_as_teacher$
 declare
   teacher_id uuid;
-  teacher_name text;
 begin
   if auth.uid() is null then
     raise exception 'Sign in is required.' using errcode = '42501';
@@ -129,10 +128,6 @@ begin
   values (_institute_id, auth.uid(), 'teacher', 'active')
   on conflict (user_id, institute_id, role_code)
   do update set membership_status = 'active';
-
-  select coalesce(nullif(trim(u.raw_user_meta_data->>'full_name'), ''), u.email)
-    into teacher_name
-  from auth.users u where u.id = auth.uid();
 
   insert into public.teachers(institute_id, user_id, designation, status)
   values (_institute_id, auth.uid(), 'Teacher / Tutor', 'active')
@@ -226,7 +221,10 @@ begin
       using errcode = '42501';
   end if;
 
-  current_email := lower(trim(coalesce(auth.jwt()->>'email', '')));
+  current_email := lower(trim(coalesce(current_setting('request.jwt.claim.email', true), '')));
+  if current_email = '' then
+    current_email := lower(trim(coalesce(current_setting('request.jwt.claims', true)::jsonb->>'email', '')));
+  end if;
   select * into invitation
   from public.student_invites
   where code_hash = encode(digest(trim(coalesce(_invite_code, '')), 'sha256'), 'hex')
