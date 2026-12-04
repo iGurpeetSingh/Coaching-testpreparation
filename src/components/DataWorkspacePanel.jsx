@@ -15,12 +15,14 @@ const CONFIG = {
     title: 'Students',
     description: 'Student profiles are read from and saved to this institute database.',
     table: 'students',
-    select: 'id, enrollment_code, full_name, email, phone, grade_label, status, created_at',
+    select: 'id, enrollment_code, full_name, email, phone, grade_label, date_of_birth, user_id, status, created_at',
     order: 'created_at',
     columns: [
       ['Student', 'full_name'], ['Student ID', 'enrollment_code'], ['Grade / Class', 'grade_label'],
       ['Email', 'email'], ['Phone', 'phone'], ['Status', 'status']
     ],
+    optionGroups: ['batches'],
+    canInvite: true,
     statusColumn: 'status',
     statuses: ['active', 'inactive', 'graduated', 'withdrawn'],
     fields: [
@@ -29,7 +31,8 @@ const CONFIG = {
       { name: 'grade_label', label: 'Grade / Class', maxLength: 60 },
       { name: 'email', label: 'Email', type: 'email', maxLength: 254 },
       { name: 'phone', label: 'Phone', maxLength: 30 },
-      { name: 'date_of_birth', label: 'Date of birth', type: 'date' }
+      { name: 'date_of_birth', label: 'Date of birth', type: 'date' },
+      { name: 'batch_id', label: 'Assign to batch (optional)', type: 'select', options: 'batches' }
     ],
     payload: (form, ctx) => ({
       institute_id: ctx.instituteId,
@@ -366,6 +369,8 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [changingId, setChangingId] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
+  const [inviteStudentName, setInviteStudentName] = useState('');
 
   const loadRecords = useCallback(async () => {
     if (!config) return;
@@ -446,6 +451,24 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
       setSaving(false);
       return;
     }
+    if (type === 'students' && form.batch_id) {
+      const { error: assignmentError } = await supabase.from('batch_students').insert({
+        institute_id: instituteId,
+        batch_id: form.batch_id,
+        student_id: data.id,
+        status: 'active'
+      });
+      if (assignmentError) {
+        setRecords((current) => [data, ...current]);
+        setError(`Student profile was saved, but batch assignment failed: ${assignmentError.message}`);
+        setForm(initialForm);
+        setShowForm(false);
+        setSaving(false);
+        await loadOptions();
+        return;
+      }
+    }
+
     setRecords((current) => [...current, data].sort((a, b) => {
       const aDate = a[config.order] ? new Date(a[config.order]).getTime() : 0;
       const bDate = b[config.order] ? new Date(b[config.order]).getTime() : 0;
@@ -453,9 +476,37 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
     }));
     setForm(initialForm);
     setShowForm(false);
-    setNotice(`${config.title.replace(/s$/, '')} saved successfully in Supabase.`);
+    setNotice(type === 'students'
+      ? 'Student profile saved in Supabase. Generate a one-time invite code to let the student create a login.'
+      : `${config.title.replace(/s$/, '')} saved successfully in Supabase.`);
     setSaving(false);
     await loadOptions();
+  }
+
+  async function createStudentInvite(record) {
+    setError('');
+    setNotice('');
+    setInviteCode('');
+    setInviteStudentName(record.full_name);
+    const { data, error: inviteError } = await supabase.rpc('create_student_invite', {
+      _student_id: record.id,
+      _expires_in_hours: 168
+    });
+    if (inviteError) {
+      setError(inviteError.message);
+      return;
+    }
+    setInviteCode(data);
+    setNotice('One-time student invitation created. Share this code privately with the invited student. It expires in 7 days.');
+  }
+
+  async function copyInviteCode() {
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      setNotice('Invitation code copied.');
+    } catch {
+      setError('Clipboard access is unavailable. Select and copy the invitation code manually.');
+    }
   }
 
   async function handleMarkRead(record) {
@@ -514,6 +565,14 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
 
       {notice && <div className="auth-alert auth-alert-success" role="status">{notice}</div>}
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
+      {inviteCode && (
+        <div className="student-invite-card">
+          <b>Invite for {inviteStudentName}</b>
+          <p>Ask the student to choose Create Account, use the invited email address and enter this code.</p>
+          <code>{inviteCode}</code>
+          <button type="button" className="button button-soft" onClick={copyInviteCode}>Copy invitation code</button>
+        </div>
+      )}
 
       {showForm && (
         <form className="db-enquiry-form" onSubmit={handleCreate}>
@@ -565,7 +624,7 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
       ) : (
         <div className="db-table-wrap">
           <table className="db-table">
-            <thead><tr>{config.columns.map(([label]) => <th key={label}>{label}</th>)}{config.readAt && <th>Action</th>}</tr></thead>
+            <thead><tr>{config.columns.map(([label]) => <th key={label}>{label}</th>)}{(config.readAt || config.canInvite) && <th>Action</th>}</tr></thead>
             <tbody>
               {records.map((record) => (
                 <tr key={record.id}>
@@ -579,6 +638,7 @@ export default function DataWorkspacePanel({ type, instituteId, userId }) {
                     </td>
                   ))}
                   {config.readAt && <td>{record.read_at ? 'Read' : <button type="button" className="db-refresh-button" disabled={changingId === record.id} onClick={() => handleMarkRead(record)}>Mark as read</button>}</td>}
+                  {config.canInvite && <td>{record.user_id ? <span className="db-status-tag">Login linked</span> : <button type="button" className="db-refresh-button" onClick={() => createStudentInvite(record)}>Generate invite</button>}</td>}
                 </tr>
               ))}
             </tbody>
