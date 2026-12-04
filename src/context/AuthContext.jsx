@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 
 const AuthContext = createContext(null);
@@ -6,6 +6,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(isSupabaseConfigured);
+  const suppressSignupSession = useRef(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -22,8 +23,9 @@ export function AuthProvider({ children }) {
       setSessionLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
+      if (event === 'SIGNED_IN' && suppressSignupSession.current) return;
       setSession(nextSession);
       setSessionLoading(false);
     });
@@ -47,32 +49,37 @@ export function AuthProvider({ children }) {
   const signUp = useCallback(async ({ fullName, email, password }) => {
     if (!supabase) throw new Error('Supabase is not configured.');
 
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: { full_name: fullName.trim() },
-        emailRedirectTo: window.location.origin,
-      },
-    });
+    suppressSignupSession.current = true;
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+          emailRedirectTo: window.location.origin,
+        },
+      });
 
-    if (error) throw error;
-    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-      throw new Error('An account with this email may already exist. Please sign in instead.');
+      if (error) throw error;
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('An account with this email may already exist. Please sign in instead.');
+      }
+
+      // Registration always ends signed out. Users must explicitly sign in.
+      if (data.session) {
+        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+        if (signOutError) throw signOutError;
+      }
+      setSession(null);
+      setSessionLoading(false);
+
+      return {
+        user: data.user,
+        requiresEmailVerification: !data.session,
+      };
+    } finally {
+      suppressSignupSession.current = false;
     }
-
-    // This first phase is deliberately create-account -> sign-in.
-    // Do not leave the user logged in automatically after registration,
-    // even when email confirmation is disabled in Supabase.
-    if (data.session) {
-      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
-      if (signOutError) throw signOutError;
-    }
-
-    return {
-      user: data.user,
-      requiresEmailVerification: !data.session,
-    };
   }, []);
 
   const signOut = useCallback(async () => {
