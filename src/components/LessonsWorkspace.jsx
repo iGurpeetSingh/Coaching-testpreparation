@@ -163,9 +163,9 @@ export default function LessonsWorkspace({ instituteId, userId }) {
 
     const result = editing
       ? await supabase.from('lessons').update(payload).eq('id', editing.id).eq('institute_id', instituteId)
-        .select('id,title,description,content_markdown,video_url,duration_minutes,starts_at,status,is_published,published_at,subject_id,chapter_id,batch_id,subject:subjects(name),chapter:chapters(title),batch:batches(name)').single()
+        .select('id,title,description,content_markdown,video_url,duration_minutes,starts_at,status,is_published,published_at,subject_id,chapter_id,batch_id,subject:subjects(name,course_id),chapter:chapters(title),batch:batches(name)').single()
       : await supabase.from('lessons').insert(payload)
-        .select('id,title,description,content_markdown,video_url,duration_minutes,starts_at,status,is_published,published_at,subject_id,chapter_id,batch_id,subject:subjects(name),chapter:chapters(title),batch:batches(name)').single();
+        .select('id,title,description,content_markdown,video_url,duration_minutes,starts_at,status,is_published,published_at,subject_id,chapter_id,batch_id,subject:subjects(name,course_id),chapter:chapters(title),batch:batches(name)').single();
 
     if (result.error) {
       setError(result.error.message);
