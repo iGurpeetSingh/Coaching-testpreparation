@@ -44,10 +44,6 @@ begin
     raise exception 'Student invitation code was not generated securely';
   end if;
 
-  insert into auth.users(id,raw_user_meta_data)
-  values('00000000-0000-0000-0000-000000000004','{"full_name":"Test Student"}')
-  on conflict (id) do nothing;
-
   perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004', true);
   perform set_config('request.jwt.claim.email','student-a@example.com', true);
 
