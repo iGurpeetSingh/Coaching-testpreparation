@@ -30,7 +30,15 @@ function getFriendlyAuthError(submitError) {
 
 export default function AuthScreen({ configurationMissing = false }) {
   const { signIn, signUp, resetPassword, updatePassword, passwordRecovery } = useAuth();
-  const [mode, setMode] = useState('signin');
+  const [mode, setMode] = useState(() => {
+    try {
+      return window.localStorage.getItem('aliens-account-created') === 'true'
+        ? 'signin'
+        : 'signup';
+    } catch {
+      return 'signup';
+    }
+  });
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,6 +71,11 @@ export default function AuthScreen({ configurationMissing = false }) {
     try {
       if (mode === 'signup') {
         const result = await signUp({ fullName, email, password });
+        try {
+          window.localStorage.setItem('aliens-account-created', 'true');
+        } catch {
+          // Local UI preference is optional; Supabase remains the auth source of truth.
+        }
         if (result.requiresEmailVerification) {
           setMode('signin');
           setPassword('');
@@ -82,6 +95,11 @@ export default function AuthScreen({ configurationMissing = false }) {
         setNotice('Password updated successfully. Sign in using your new password.');
       } else {
         await signIn(email, password);
+        try {
+          window.localStorage.setItem('aliens-account-created', 'true');
+        } catch {
+          // Local UI preference is optional; Supabase remains the auth source of truth.
+        }
         // AuthContext updates the session; App then shows the login-success screen.
       }
     } catch (submitError) {
