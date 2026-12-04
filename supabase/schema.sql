@@ -851,12 +851,14 @@ create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
 set search_path = public
-as $$
+as $
 begin
   new.updated_at = now();
   return new;
 end;
-$$;
+$;
+
+revoke all on function public.set_updated_at() from public, anon, authenticated;
 
 do $$
 declare
@@ -1337,7 +1339,8 @@ create policy messages_insert_member on public.messages for insert to authentica
   with check (sender_id = auth.uid() and public.can_access_conversation(conversation_id));
 drop policy if exists messages_update_sender on public.messages;
 create policy messages_update_sender on public.messages for update to authenticated
-  using (sender_id = auth.uid()) with check (sender_id = auth.uid());
+  using (sender_id = auth.uid() and public.can_access_conversation(conversation_id))
+  with check (sender_id = auth.uid() and public.can_access_conversation(conversation_id));
 
 drop policy if exists notifications_read_own on public.notifications;
 create policy notifications_read_own on public.notifications for select to authenticated using (user_id = auth.uid());
