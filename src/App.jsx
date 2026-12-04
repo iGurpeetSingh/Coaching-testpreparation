@@ -28,7 +28,7 @@ function AccountSuccess() {
         <div className="auth-success-mark" aria-hidden="true">✓</div>
         <div className="auth-badge auth-success-badge"><i /> LOGIN SUCCESSFUL</div>
         <h1>You're logged in.</h1>
-        <p className="auth-subtitle">Your account sign-in was successful. No additional setup or workspace actions are required in this step.</p>
+        <p className="auth-subtitle">Your account is ready. You can sign out and sign in again anytime using the same Gmail and password.</p>
         <div className="auth-user-summary">
           <span>Signed-in account</span>
           <b>{user?.user_metadata?.full_name || 'Account'}</b>
@@ -38,14 +38,14 @@ function AccountSuccess() {
         <button type="button" className="auth-submit auth-signout" onClick={handleSignOut} disabled={busy}>
           {busy ? 'Signing out…' : 'Sign out'}
         </button>
-        <div className="auth-footnote">Account access verified · Workspace setup comes later</div>
+        <div className="auth-footnote">Account created · Session saved securely</div>
       </section>
     </main>
   );
 }
 
 export default function App() {
-  const { configured, user, sessionLoading } = useAuth();
+  const { configured, user, sessionLoading, passwordRecovery } = useAuth();
 
   if (!configured) return <AuthScreen configurationMissing />;
   if (sessionLoading) {
@@ -60,5 +60,6 @@ export default function App() {
     );
   }
 
+  if (passwordRecovery) return <AuthScreen />;
   return user ? <AccountSuccess /> : <AuthScreen />;
 }
